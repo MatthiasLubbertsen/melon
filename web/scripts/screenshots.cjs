@@ -432,6 +432,25 @@ async function main() {
     await context.close()
   }
 
+  // Settings opened from far down the schedule start at the top, not where the schedule was scrolled to.
+  {
+    const { context, page, shot } = await session({ viewport: { width: 390, height: 600 }, theme: 'dark' })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.waitForLoadState('networkidle')
+    await page.mouse.wheel(0, 5000)
+    await page.waitForFunction(() => window.scrollY > 0)
+    await page.getByRole('link', { name: 'Instellingen' }).click()
+    await page.waitForURL('**/settings')
+    await page.getByRole('heading', { name: 'Instellingen' }).waitFor()
+    await page.waitForFunction(() => window.scrollY === 0, null, { timeout: 3000 }).catch(async () => {
+      throw new Error(`settings opened scrolled to ${await page.evaluate(() => window.scrollY)}`)
+    })
+    await shot('15-settings-from-scrolled-dark')
+    await context.close()
+  }
+
   // The admin dashboard's homework and detention numbers. CI makes the demo parent an admin.
   {
     const { context, page, shot } = await session({ viewport: desktop, theme: 'light' })
