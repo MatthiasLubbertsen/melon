@@ -1260,9 +1260,12 @@ export default function Admin() {
         </Button>
         <h1 className="flex-1 text-xl font-semibold">{t('admin')}</h1>
         {/* The log is for looking something up now and then, so it sits here instead of in the tabs. */}
-        <Button variant={tab === 'log' ? 'secondary' : 'ghost'} size="icon" className="size-11" aria-label={t('logOpen')} title={t('tabLog')} aria-pressed={tab === 'log'} onClick={() => setTab(tab === 'log' ? 'overview' : 'log')}>
-          <History className="size-5" />
-        </Button>
+        {/* On the log itself the tabs are the way out, so the button goes. */}
+        {tab !== 'log' && (
+          <Button variant="ghost" size="icon" className="size-11" aria-label={t('logOpen')} title={t('tabLog')} onClick={() => setTab('log')}>
+            <History className="size-5" />
+          </Button>
+        )}
       </header>
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
         <TabsList className="h-11 w-full">
