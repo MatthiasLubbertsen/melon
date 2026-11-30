@@ -207,7 +207,21 @@ export type AccountCheck = {
   storedAsWide: boolean
   checkedAt: string
 }
-export type LogEntry = { id: number; at: string; admin: string; adminName: string; action: string; target: string; detail: string }
+export type LogEntry = {
+  id: number
+  at: string
+  admin: string
+  adminName: string
+  action: string
+  target: string
+  detail: string
+  /** What target is, so the dashboard can link to it. */
+  targetKind: 'profile' | 'feedback' | 'subject' | 'teacher'
+  /** The person, or who sent the feedback; empty when unknown. */
+  targetName: string
+  /** The profile or feedback no longer exists. */
+  targetGone: boolean
+}
 export type Meta = { fetchedAt?: string; stale?: boolean }
 
 export class ApiError extends Error {

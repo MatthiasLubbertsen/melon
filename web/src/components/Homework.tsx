@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, CalendarX, Check, ChevronRight, NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, CalendarX, Check, ChevronDown, ChevronRight, Clock, NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -181,20 +181,52 @@ function LessonLine({ h }: { h: Homework }) {
 }
 
 /**
+ * A row in the homework drawer: tap it to go to the lesson's day. Rows for
+ * homework that is due or done get a checkbox, so it can be ticked off (or
+ * back on) right there; a checklist is ticked off by its items instead.
+ */
+function MenuRow({ h, accountId, onPick, check }: { h: Homework; accountId: string; onPick: (date: string) => void; check?: boolean }) {
+  const { t } = useI18n()
+  const { update } = useHomeworkActions(accountId)
+  const checkable = check && tasksDone(h.text) === null
+  return (
+    <li className="flex items-center gap-1">
+      {checkable && <Checkbox className="ml-1 size-5 shrink-0 border-muted-foreground/60" checked={h.done} aria-label={t('homeworkMarkDone')} onCheckedChange={(done) => update.mutate({ id: h.id, done })} />}
+      <button
+        type="button"
+        onClick={() => onPick(h.lesson!.date)}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-2.5 text-left hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <LessonLine h={h} />
+          <span className={cn('line-clamp-2 text-sm text-muted-foreground', h.done && 'line-through decoration-muted-foreground/60')}>{plain(h.text)}</span>
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+      </button>
+    </li>
+  )
+}
+
+/**
  * The homework button in the schedule's header. Its drawer lists homework
- * whose lesson dropped out first, so it can go to the next lesson, then
- * what is coming up.
+ * whose lesson dropped out first, so it can go to the next lesson, then what
+ * is overdue, what is coming up, and what is done.
  */
 export function HomeworkMenu({ accountId, onPick }: { accountId: string; onPick: (date: string) => void }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
+  const [showDone, setShowDone] = useState(false)
   const list = useQuery({ queryKey: ['homework', accountId], queryFn: () => api.homework.list(accountId), staleTime: 30_000 })
   const { update } = useHomeworkActions(accountId)
   const all = list.data ?? []
   const loose = all.filter(isLoose)
   const now = today()
-  const upcoming = all.filter((h) => !h.done && !isLoose(h) && h.lesson && h.lesson.date >= now)
-  const finished = all.filter((h) => h.done)
+  const placed = all.filter((h) => !h.done && !isLoose(h) && h.lesson)
+  // Most recent first: what you just missed matters more than what is long gone.
+  const overdue = placed.filter((h) => h.lesson!.date < now).reverse()
+  const upcoming = placed.filter((h) => h.lesson!.date >= now)
+  const finished = all.filter((h) => h.done && h.lesson).reverse()
+  const pick = (date: string) => (setOpen(false), onPick(date))
   return (
     <>
       <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={t('homework')} onClick={() => setOpen(true)}>
@@ -228,33 +260,49 @@ export function HomeworkMenu({ accountId, onPick }: { accountId: string; onPick:
                 ))}
               </section>
             )}
+            {overdue.length > 0 && (
+              <section className="mt-4 grid gap-1">
+                <h3 className="flex items-center gap-1.5 px-1 text-xs font-medium tracking-wide text-cantaloupe-ink uppercase">
+                  <Clock className="size-3.5" />
+                  {t('homeworkOverdue')}
+                </h3>
+                <ul className="grid divide-y">
+                  {overdue.map((h) => (
+                    <MenuRow key={h.id} h={h} accountId={accountId} onPick={pick} check />
+                  ))}
+                </ul>
+              </section>
+            )}
             {upcoming.length > 0 && (
               <section className="mt-4 grid gap-1">
                 <h3 className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">{t('homeworkUpcoming')}</h3>
                 <ul className="grid divide-y">
                   {upcoming.map((h) => (
-                    <li key={h.id}>
-                      <button
-                        type="button"
-                        onClick={() => (setOpen(false), onPick(h.lesson!.date))}
-                        className="flex w-full items-center gap-3 rounded-lg px-1 py-2.5 text-left hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-                      >
-                        <span className="grid min-w-0 flex-1 gap-0.5">
-                          <LessonLine h={h} />
-                          <span className="line-clamp-2 text-sm text-muted-foreground">{plain(h.text)}</span>
-                        </span>
-                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-                      </button>
-                    </li>
+                    <MenuRow key={h.id} h={h} accountId={accountId} onPick={pick} />
                   ))}
                 </ul>
               </section>
             )}
             {finished.length > 0 && (
-              <p className="mt-4 flex items-center gap-1.5 px-1 text-sm text-muted-foreground">
-                <Check className="size-4" />
-                {t('homeworkFinished', { n: finished.length })}
-              </p>
+              <section className="mt-4 grid gap-1">
+                <button
+                  type="button"
+                  aria-expanded={showDone}
+                  onClick={() => setShowDone((v) => !v)}
+                  className="flex items-center gap-1.5 justify-self-start rounded-lg px-1 py-1 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                >
+                  <Check className="size-4" />
+                  {t('homeworkFinished', { n: finished.length })}
+                  <ChevronDown className={cn('size-4 transition-transform', showDone && 'rotate-180')} />
+                </button>
+                {showDone && (
+                  <ul className={cn('grid divide-y', reveal)}>
+                    {finished.map((h) => (
+                      <MenuRow key={h.id} h={h} accountId={accountId} onPick={pick} check />
+                    ))}
+                  </ul>
+                )}
+              </section>
             )}
           </div>
         </DrawerContent>

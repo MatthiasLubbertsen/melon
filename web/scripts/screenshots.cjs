@@ -464,6 +464,58 @@ async function main() {
     await planner.waitFor()
     await planner.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
     await shot('13-admin-planner-light')
+
+    // The log sits behind a button in the header, not in the tabs. Make a few
+    // entries first: a teacher name, a subject name and a profile looked at.
+    const put = (url, data) => page.evaluate(([u, d]) => fetch(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).then((r) => r.status), [url, data])
+    await put('/api/app/admin/teachers/demo/jan', { name: 'Jansen' })
+    await put('/api/app/admin/subjects/wis', { nl: 'Wiskunde', en: 'Maths' })
+    await page.evaluate(async () => {
+      const { data } = await fetch('/api/app/admin/profiles').then((r) => r.json())
+      for (const p of data.slice(0, 2)) await fetch(`/api/app/admin/profiles/${p.id}/unlock`, { method: 'POST' })
+    })
+    await page.getByRole('button', { name: 'Logboek openen' }).click()
+    await page.getByRole('heading', { name: 'Logboek' }).waitFor()
+    await page.getByText('Gaf docent').waitFor()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await shot('16-admin-log-light')
+    // An entry about a name opens the names tab.
+    await page.getByRole('button', { name: /Gaf docent JAN een naam/ }).click()
+    await page.getByRole('tab', { name: 'Namen', selected: true }).waitFor()
+    await context.close()
+  }
+
+  // The homework drawer lists what is overdue and, folded open, what is done.
+  {
+    const { context, page, shot } = await session({ viewport: phone, theme: 'dark' })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    // Homework on a lesson last week (overdue), one this week, and one done.
+    await page.waitForLoadState('networkidle')
+    const accountId = await page.evaluate(() => fetch('/api/app/session').then((r) => r.json()).then((j) => j.data.accounts[0].id))
+    const add = (offset, text, done) =>
+      page.evaluate(
+        async ([id, offset, text, done]) => {
+          const d = new Date()
+          d.setDate(d.getDate() + offset)
+          const day = d.toLocaleDateString('sv')
+          const sched = await fetch(`/api/v1/accounts/${id}/schedule?from=${day}&to=${day}`).then((r) => r.json())
+          const lesson = sched.data.lessons.find((l) => l.status !== 'cancelled')
+          if (!lesson) return
+          const h = await fetch(`/api/v1/accounts/${id}/homework`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, date: lesson.date, text }) }).then((r) => r.json())
+          if (done) await fetch(`/api/v1/accounts/${id}/homework/${h.data.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ done: true }) })
+        },
+        [accountId, offset, text, done],
+      )
+    for (const o of [-1, -2, -3, -4, -5, -6, -7]) await add(o, 'Opgaven 4 t/m 9 van paragraaf 2', false)
+    for (const o of [-8, -9, -10, -11]) await add(o, 'Samenvatting hoofdstuk 3', true)
+    await page.reload()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.getByRole('button', { name: 'Huiswerk', exact: true }).click()
+    await page.getByRole('heading', { name: 'Te laat' }).waitFor()
+    await page.getByRole('button', { name: /^Af \(/ }).click()
+    await shot('17-homework-overdue-dark')
     await context.close()
   }
 

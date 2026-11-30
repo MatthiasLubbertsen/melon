@@ -853,6 +853,26 @@ type logEntry struct {
 	store.LogEntry
 	At        time.Time `json:"at"`
 	AdminName string    `json:"adminName"`
+	// TargetKind says what Target is, so the dashboard can link to it:
+	// profile, feedback, subject or teacher.
+	TargetKind string `json:"targetKind"`
+	// TargetName is a readable name for Target: the person, or the sender of
+	// the feedback. Empty when Melon no longer knows it.
+	TargetName string `json:"targetName"`
+	// TargetGone is true when the profile or feedback no longer exists.
+	TargetGone bool `json:"targetGone"`
+}
+
+func logTargetKind(action string) string {
+	switch action {
+	case "feedback_reply", "feedback_closed", "feedback_open":
+		return "feedback"
+	case "set_subject", "reset_subject":
+		return "subject"
+	case "set_teacher", "reset_teacher":
+		return "teacher"
+	}
+	return "profile"
 }
 
 func (s *Server) adminLog(ctx context.Context, limit int) ([]logEntry, error) {
@@ -860,18 +880,50 @@ func (s *Server) adminLog(ctx context.Context, limit int) ([]logEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Name admins by their first account; ids alone are hard to read.
-	names := map[string]string{}
+	// Name people by their first account; ids alone are hard to read. A
+	// parent goes by their own name, not their child's.
+	type person struct {
+		name string
+		gone bool
+	}
+	people := map[string]person{}
+	lookup := func(id string) person {
+		if p, ok := people[id]; ok {
+			return p
+		}
+		var p person
+		accounts, err := s.Store.Accounts(ctx, id)
+		switch {
+		case err != nil:
+		case len(accounts) == 0:
+			// Deleted profiles keep no accounts.
+			_, err := s.Store.Profile(ctx, id)
+			p.gone = errors.Is(err, store.ErrNotFound)
+		case accounts[0].OwnerName != "":
+			p.name = accounts[0].OwnerName
+		default:
+			p.name = accounts[0].DisplayName
+		}
+		people[id] = p
+		return p
+	}
 	out := []logEntry{}
 	for _, e := range rows {
-		name, ok := names[e.Admin]
-		if !ok {
-			if accounts, err := s.Store.Accounts(ctx, e.Admin); err == nil && len(accounts) > 0 {
-				name = accounts[0].DisplayName
+		le := logEntry{LogEntry: e, At: time.Unix(e.At, 0).UTC(), AdminName: lookup(e.Admin).name, TargetKind: logTargetKind(e.Action)}
+		switch le.TargetKind {
+		case "profile":
+			p := lookup(e.Target)
+			le.TargetName, le.TargetGone = p.name, p.gone
+		case "feedback":
+			owner, _, err := s.Store.FeedbackOwner(ctx, e.Target)
+			if errors.Is(err, store.ErrNotFound) {
+				le.TargetGone = true
+			} else if err == nil {
+				p := lookup(owner)
+				le.TargetName = p.name
 			}
-			names[e.Admin] = name
 		}
-		out = append(out, logEntry{e, time.Unix(e.At, 0).UTC(), name})
+		out = append(out, le)
 	}
 	return out, nil
 }
