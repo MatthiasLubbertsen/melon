@@ -129,6 +129,16 @@ func (s *Store) UnreadFeedback(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// FeedbackOwner is who sent a thread and whether it is an idea or a bug,
+// without marking anything seen.
+func (s *Store) FeedbackOwner(ctx context.Context, id string) (userID, kind string, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT user_id, kind FROM feedback WHERE id = ?`, id).Scan(&userID, &kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return userID, kind, err
+}
+
 // FeedbackThread loads one thread and its messages and marks it seen by the
 // side asking. userID limits it to that profile's threads; admins pass "".
 func (s *Store) FeedbackThread(ctx context.Context, id, userID string, asAdmin bool) (Feedback, []FeedbackMessage, error) {

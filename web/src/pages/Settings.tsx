@@ -698,7 +698,8 @@ export function Settings() {
   const { session } = useSession()
   const [tab, setTab] = useState('accounts')
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-2xl px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6">
+    // As wide as the admin dashboard, so the back button stays put when going between the two.
+    <div className="mx-auto min-h-dvh w-full max-w-3xl px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6">
       <header className="flex h-14 items-center gap-1">
         <Button variant="ghost" size="icon" className="size-11" aria-label={t('back')} render={<Link to="/" />}>
           <ArrowLeft className="size-5" />

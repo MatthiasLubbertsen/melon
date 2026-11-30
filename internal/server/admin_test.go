@@ -259,6 +259,16 @@ func TestAdmin(t *testing.T) {
 	if strings.Join(actions, ",") != want {
 		t.Fatalf("log: %v", actions)
 	}
+	// Each entry says what it is about, so the dashboard can link to it; the
+	// deleted profile is marked gone.
+	entries := body["data"].([]any)
+	first, teacher := entries[0].(map[string]any), entries[2].(map[string]any)
+	if first["targetKind"] != "profile" || first["targetGone"] != true {
+		t.Fatalf("deleted profile entry: %v", first)
+	}
+	if teacher["targetKind"] != "teacher" || teacher["targetGone"] != false {
+		t.Fatalf("teacher entry: %v", teacher)
+	}
 }
 
 func TestImpersonationRunsOut(t *testing.T) {

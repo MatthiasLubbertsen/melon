@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
+import { CalendarClock, ClockAlert, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,13 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'homework-overdue-and-done',
+    date: '2026-11-30',
+    icon: ClockAlert,
+    nl: 'In je huiswerklijst zie je nu ook wat te laat is en wat je al af hebt.',
+    en: 'Your homework list now also shows what is overdue and what you already finished.',
+  },
   {
     id: 'search-tests',
     date: '2026-11-26',
