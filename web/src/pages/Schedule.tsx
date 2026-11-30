@@ -526,9 +526,9 @@ export function Schedule() {
         <h1 className="px-1 text-sm font-medium first-letter:uppercase md:hidden">{formatDay(day, locale, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
 
         {/* One grid for the week on desktop: a column per day and a row per period, so the hours line up across days. */}
-        {/* Period rows are 1fr and break rows auto: in a grid without a set height, every fr row grows to the tallest one, so all periods get the same height. */}
+        {/* Each period row grows to its own tallest card, with a floor so ordinary rows look the same. 1fr rows would all grow to the week's single tallest card. */}
         <div
-          style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: layout.rows }, (_, k) => (k % 2 === 0 ? '1fr' : 'auto'))].join(' ') } as CSSProperties}
+          style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: layout.rows }, (_, k) => (k % 2 === 0 ? 'minmax(5.25rem,auto)' : 'auto'))].join(' ') } as CSSProperties}
           className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
         >
           {days.map((d, i) => {

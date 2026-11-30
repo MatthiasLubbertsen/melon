@@ -420,6 +420,18 @@ async function main() {
   await shot('12-api-docs-light')
   await context.close()
 
+  // A teacher's week has busy cards (meetings, room changes); each row only grows to its own tallest card.
+  {
+    const { context, page, shot } = await session({ viewport: desktop, theme: 'dark' })
+    await page.goto(BASE)
+    await page.locator('#school').fill('demo')
+    await page.locator('#secret').fill('docent')
+    await page.getByRole('button', { name: 'Koppelen' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await shot('14-week-desktop-teacher-dark')
+    await context.close()
+  }
+
   // The admin dashboard's homework and detention numbers. CI makes the demo parent an admin.
   {
     const { context, page, shot } = await session({ viewport: desktop, theme: 'light' })

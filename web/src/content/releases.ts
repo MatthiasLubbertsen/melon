@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
+import { CalendarClock, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,13 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'week-grid-row-heights',
+    date: '2026-11-30',
+    icon: LayoutGrid,
+    nl: 'Je weekrooster is compacter: één volle les maakt niet meer elk uur hoog.',
+    en: 'Your week is more compact: one busy lesson no longer makes every hour tall.',
+  },
   {
     id: 'search-tests',
     date: '2026-11-26',
