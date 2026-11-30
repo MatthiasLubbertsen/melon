@@ -420,6 +420,18 @@ async function main() {
   await shot('12-api-docs-light')
   await context.close()
 
+  // A teacher's week has busy cards (meetings, room changes); each row only grows to its own tallest card.
+  {
+    const { context, page, shot } = await session({ viewport: desktop, theme: 'dark' })
+    await page.goto(BASE)
+    await page.locator('#school').fill('demo')
+    await page.locator('#secret').fill('docent')
+    await page.getByRole('button', { name: 'Koppelen' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await shot('14-week-desktop-teacher-dark')
+    await context.close()
+  }
+
   // Settings opened from far down the schedule start at the top, not where the schedule was scrolled to.
   {
     const { context, page, shot } = await session({ viewport: { width: 390, height: 600 }, theme: 'dark' })

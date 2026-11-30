@@ -127,7 +127,8 @@ export function LessonCard({ lesson, isNow, onOpen }: { lesson: Lesson; isNow: b
             <Chips lesson={lesson} isNow={isNow && !cancelled} homework />
           </span>
         )}
-        {lesson.changeRest && !cancelled && <span className="text-sm text-cantaloupe-ink">{lesson.changeRest}</span>}
+        {/* On the week grid one long change text would make its row tall; the drawer has the full text. */}
+        {lesson.changeRest && !cancelled && <span className="text-sm text-cantaloupe-ink md:line-clamp-2">{lesson.changeRest}</span>}
         {lesson.note && lesson.note !== lesson.title && <span className="truncate text-sm text-muted-foreground">{lesson.note}</span>}
       </span>
     </button>

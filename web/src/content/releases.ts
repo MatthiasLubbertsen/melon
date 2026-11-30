@@ -1,4 +1,4 @@
-import { ArrowUpToLine, CalendarClock, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -22,6 +22,13 @@ export const releases: Release[] = [
     icon: ArrowUpToLine,
     nl: 'Instellingen openen weer bovenaan, ook als je ver in je rooster had gescrold.',
     en: 'Settings open at the top again, even when you had scrolled far down your schedule.',
+  },
+  {
+    id: 'week-grid-row-heights',
+    date: '2026-11-30',
+    icon: LayoutGrid,
+    nl: 'Je weekrooster is compacter: één volle les maakt niet meer elk uur hoog.',
+    en: 'Your week is more compact: one busy lesson no longer makes every hour tall.',
   },
   {
     id: 'search-tests',
