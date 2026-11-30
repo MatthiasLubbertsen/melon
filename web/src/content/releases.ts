@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,13 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'pages-open-at-top',
+    date: '2026-11-30',
+    icon: ArrowUpToLine,
+    nl: 'Instellingen openen weer bovenaan, ook als je ver in je rooster had gescrold.',
+    en: 'Settings open at the top again, even when you had scrolled far down your schedule.',
+  },
   {
     id: 'search-tests',
     date: '2026-11-26',

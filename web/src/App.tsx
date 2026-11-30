@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { ThemeProvider } from 'next-themes'
 import { Toaster } from '@/components/ui/sonner'
 import { FeedbackButton } from '@/components/Feedback'
@@ -26,6 +26,20 @@ function Splash() {
       <Logo className="animate-pulse text-6xl" />
     </div>
   )
+}
+
+/**
+ * A new page starts at the top. The browser keeps the scroll position across
+ * client-side navigation, so settings opened from far down the schedule would
+ * open at its bottom. Back and forward (POP) keep what the browser restores.
+ */
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  const type = useNavigationType()
+  useEffect(() => {
+    if (type !== 'POP') window.scrollTo(0, 0)
+  }, [pathname, type])
+  return null
 }
 
 function Home() {
@@ -54,6 +68,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <I18nProvider>
           <BrowserRouter>
+            <ScrollToTop />
             <SessionProvider fallback={<Splash />}>
               <Suspense fallback={<Splash />}>
                 <Routes>
