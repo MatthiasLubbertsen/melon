@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Ban, ChevronDown, Clock, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
+import { ArrowRightLeft, Ban, ChevronDown, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -368,6 +368,16 @@ export function LessonDrawer({
       onClose()
     },
   })
+  // The same link the calendar feed puts on every event: it opens this lesson in Melon.
+  const copyLink = async (l: Lesson) => {
+    const q = new URLSearchParams({ account: accountId, day: l.date, lesson: l.instance || l.id })
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/?${q.toString()}`)
+      toast.success(t('linkCopied'))
+    } catch {
+      toast.error(t('linkCopyFailed'))
+    }
+  }
   // Keep the last lesson around so the sheet can animate out with content.
   const [shown, setShown] = useState(lesson)
   useEffect(() => {
@@ -405,6 +415,12 @@ export function LessonDrawer({
               <Button className="mt-2 h-11 w-full" render={<a href={l.onlineUrl} target="_blank" rel="noreferrer" />}>
                 <Video />
                 {t('online')}
+              </Button>
+            )}
+            {own && (
+              <Button variant="outline" className="mt-2 h-11 w-full" onClick={() => copyLink(l)}>
+                <Link2 />
+                {t('copyLink')}
               </Button>
             )}
             {l.type === 'detention' && (

@@ -175,10 +175,12 @@ type Lesson struct {
 }
 
 type Schedule struct {
-	Person    Person    `json:"person"`
-	From      string    `json:"from"`
-	To        string    `json:"to"`
-	Lessons   []Lesson  `json:"lessons"`
+	Person  Person   `json:"person"`
+	From    string   `json:"from"`
+	To      string   `json:"to"`
+	Lessons []Lesson `json:"lessons"`
+	// ShortDays are days with shorter lessons than usual (class meetings, say).
+	ShortDays []string  `json:"shortDays"`
 	FetchedAt time.Time `json:"-"`
 	Stale     bool      `json:"-"`
 }
@@ -769,7 +771,7 @@ func (s *Service) Schedule(ctx context.Context, p Principal, accountID string, q
 		<-done
 	}
 
-	out := Schedule{Person: person, From: q.From.Format(time.DateOnly), To: q.To.Format(time.DateOnly), Lessons: []Lesson{}, FetchedAt: time.Now()}
+	out := Schedule{Person: person, From: q.From.Format(time.DateOnly), To: q.To.Format(time.DateOnly), Lessons: []Lesson{}, ShortDays: []string{}, FetchedAt: time.Now()}
 	end := q.To.AddDate(0, 0, 1)
 	for _, r := range results {
 		if r.err != nil {
@@ -787,6 +789,7 @@ func (s *Service) Schedule(ctx context.Context, p Principal, accountID string, q
 			out.Lessons = append(out.Lessons, toLesson(ap, s.Loc, q.Lang, overrides, global, teachers))
 		}
 	}
+	out.ShortDays = normalizeShortDays(out.Lessons)
 	// Detentions are the account's own; someone else's schedule never shows them.
 	if !byCode && person.Code == a.ZermeloUser {
 		extra, err := s.detentionLessons(ctx, a, q.From, q.To, q.Lang, overrides, global)
@@ -874,6 +877,9 @@ func toLesson(ap zermelo.Appointment, loc *time.Location, lang string, overrides
 		l.Title = l.Note
 	default:
 		l.Title = l.Type
+	}
+	if l.Type == "activity" && looksLikeTest(l.Title, l.Subjects) {
+		l.Type = "exam"
 	}
 	for name, changed := range map[string]bool{"teacher": ap.TeacherChanged, "location": ap.LocationChanged, "group": ap.GroupChanged, "time": ap.TimeChanged} {
 		if changed {

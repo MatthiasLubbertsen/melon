@@ -6,7 +6,7 @@ import { useI18n } from '@/lib/i18n'
 
 /**
  * For teacher accounts whose Zermelo token cannot list or search people:
- * type a user code (16528, dh, ...) to open that person's schedule. Zermelo
+ * type a user code (123456, abc, ...) to open that person's schedule. Zermelo
  * only answers for people the teacher may see; otherwise the schedule shows
  * the refusal.
  */

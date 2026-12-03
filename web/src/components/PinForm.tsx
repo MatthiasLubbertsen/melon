@@ -56,10 +56,10 @@ export function PinForm({ onSaved, secondary, children }: { onSaved: () => void;
         </fieldset>
       )}
       <div className="grid gap-1.5">
-        <Label htmlFor="new-pin">{t('pin')}</Label>
+        <Label htmlFor="new-pin">{t('pinNew')}</Label>
         <PinInput id="new-pin" value={pin} onChange={setPin} autoComplete="new-password" autoFocus aria-describedby="new-pin-hint" aria-invalid={save.isError} />
         <p id="new-pin-hint" className={save.isError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
-          {save.isError ? error(save.error) : t('pinHint')}
+          {save.isError ? error(save.error) : t('pinNewHint')}
         </p>
       </div>
       <DialogFooter>
