@@ -758,6 +758,10 @@ components:
         lessons:
           type: array
           items: { $ref: "#/components/schemas/Lesson" }
+        shortDays:
+          type: array
+          description: Days whose lessons are shorter than usual (for example class meetings). Zermelo flags every lesson of such a day as moved; Melon shows them as normal lessons.
+          items: { type: string, format: date }
         summary:
           type: object
           description: Counts over the whole range, also when `changesOnly` filtered the list.
