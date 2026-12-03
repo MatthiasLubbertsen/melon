@@ -110,6 +110,9 @@ export function layoutWeek(byDay: Map<string, Lesson[]>, days: string[]): WeekLa
   const periodOf = (l: Lesson): { from: number; to: number } | null => {
     if (l.period) return l.period
     const start = minuteOfDay(l.start)
+    // Something that runs over several periods (a profile day from 07:45 to 15:45) takes all of them.
+    const ps = coveredPeriods(times, start, minuteOfDay(l.end))
+    if (ps.length > 1) return { from: ps[0], to: ps[ps.length - 1] }
     for (const [p, t] of times) if (Math.abs(t.start - start) <= 10) return { from: p, to: p }
     return null
   }
