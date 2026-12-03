@@ -164,6 +164,19 @@ export function Schedule() {
   const age = fetchedAt ? Math.max(0, Math.round((now - new Date(fetchedAt).getTime()) / 1000)) : null
   const ago = age === null ? '' : age < 10 ? t('justNow') : age < 60 ? t('secondsAgo', { n: Math.floor(age / 10) * 10 }) : age < 3600 ? t('minutesAgo', { n: Math.floor(age / 60) }) : t('atTime', { time: formatTime(fetchedAt!, locale) })
 
+  // Left and right arrow keys go to the previous and next week, unless the keys are meant for something else.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
+      const target = e.target instanceof Element ? e.target : null
+      if (target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], [role="tab"], [role="menu"], [role="listbox"], [role="combobox"]')) return
+      if (document.querySelector('[role="dialog"]:not([data-closed]), [role="alertdialog"]:not([data-closed])')) return
+      setDay((d) => addDays(d, e.key === 'ArrowLeft' ? -7 : 7))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [setDay])
+
   // Swipe left/right to change day on touch screens.
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const onTouchStart = (e: React.TouchEvent) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })
