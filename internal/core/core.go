@@ -873,6 +873,9 @@ func toLesson(ap zermelo.Appointment, loc *time.Location, lang string, overrides
 	default:
 		l.Title = l.Type
 	}
+	if l.Type == "activity" && looksLikeTest(l.Title, l.Subjects) {
+		l.Type = "exam"
+	}
 	for name, changed := range map[string]bool{"teacher": ap.TeacherChanged, "location": ap.LocationChanged, "group": ap.GroupChanged, "time": ap.TimeChanged} {
 		if changed {
 			l.Changes = append(l.Changes, name)
