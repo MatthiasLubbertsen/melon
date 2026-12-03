@@ -17,9 +17,24 @@ async function main() {
   const browser = await chromium.launch()
   const problems = []
 
-  async function session({ viewport, theme, lang = 'nl' }) {
+  // After the schedule loads, a profile without a PIN is asked to choose one.
+  // Flows that are about something else wave it off with "Later" as soon as
+  // it shows (see session()).
+  const pinPrompt = (page) => page.getByRole('dialog', { name: /Kies een pincode|Choose a PIN/ })
+
+  async function session({ viewport, theme, lang = 'nl', keepPinPrompt = false }) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: SCALE, colorScheme: theme, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', hasTouch: viewport.width < 600 })
     await context.addInitScript(([l]) => localStorage.setItem('melon.lang', l), [lang])
+    if (!keepPinPrompt) {
+      await context.addInitScript(() => {
+        new MutationObserver(() => {
+          for (const d of document.querySelectorAll('[role="dialog"]:not([data-closed])')) {
+            if (!/Kies een pincode|Choose a PIN/.test(d.querySelector('h2')?.textContent ?? '')) continue
+            for (const b of d.querySelectorAll('button')) if (b.textContent === 'Later') b.click()
+          }
+        }).observe(document, { childList: true, subtree: true })
+      })
+    }
     const page = await context.newPage()
     page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
     page.on('console', (m) => {
@@ -28,6 +43,7 @@ async function main() {
     })
     const shot = async (name) => {
       await page.waitForLoadState('networkidle')
+      if (!keepPinPrompt) await pinPrompt(page).waitFor({ state: 'detached' })
       await page.waitForTimeout(350) // let transitions settle
       await page.screenshot({ path: path.join(OUT, `${name}.png`) })
       console.log(`  ${name}.png`)
@@ -53,6 +69,96 @@ async function main() {
     await page.locator('[data-status="changed"]:visible, [data-status="cancelled"]:visible').first().click()
     await page.locator('[data-slot="drawer-popup"]').waitFor()
     await shot(`03-lesson-${theme}`)
+    await page.keyboard.press('Escape')
+    await page.locator('[data-slot="drawer-popup"]').waitFor({ state: 'detached' })
+
+    // Homework on a lesson that drops out: written with the editor's buttons,
+    // shown on the lesson, and listed in the homework menu to move along.
+    for (const d of await page.locator('nav [data-day]').all()) {
+      await d.click()
+      if (await page.locator('[data-status="cancelled"]:visible').count()) break
+    }
+    await page.locator('[data-status="cancelled"]:visible').first().click()
+    const drawer = page.locator('[data-slot="drawer-popup"]')
+    await drawer.waitFor()
+    await drawer.getByRole('button', { name: 'Huiswerk toevoegen' }).click()
+    const box = drawer.getByRole('textbox', { name: 'Huiswerk toevoegen' })
+    await box.fill('Maak opgaven 12 t/m 18\nLeer de woordjes van hoofdstuk 4')
+    await box.press('ControlOrMeta+a')
+    await drawer.getByRole('button', { name: 'Takenlijst' }).click()
+    await box.press('ControlOrMeta+End')
+    await box.press('Enter')
+    await box.press('Enter')
+    await box.pressSequentially('Inleveren via ')
+    await drawer.getByRole('button', { name: 'Link' }).click()
+    await box.pressSequentially('de ELO')
+    await box.press('End')
+    await box.press('ArrowLeft')
+    await box.pressSequentially('elo.example.nl')
+    await shot(`23-homework-editor-${theme}`)
+    await drawer.locator('section[aria-labelledby="homework-title"]').getByRole('button', { name: 'Opslaan' }).click()
+    await drawer.locator('li[data-task] [role="checkbox"]').first().click()
+    await drawer.locator('li[data-task="done"]').waitFor()
+    await shot(`24-homework-lesson-${theme}`)
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Huiswerk', exact: true }).click()
+    await page.getByRole('heading', { name: 'Zonder les' }).waitFor()
+    await shot(`25-homework-menu-${theme}`)
+    await page.getByRole('button', { name: 'Naar volgende les' }).click()
+    await page.getByRole('heading', { name: 'Komt nog' }).waitFor()
+    await page.getByRole('heading', { name: 'Zonder les' }).waitFor({ state: 'detached' })
+    await shot(`26-homework-moved-${theme}`)
+    await page.locator('[data-slot="drawer-popup"]').locator('li button').first().click()
+    await page.locator('[data-slot="drawer-popup"]').waitFor({ state: 'detached' })
+    await page.getByText('Huiswerk', { exact: true }).locator('visible=true').first().waitFor()
+    await shot(`27-homework-on-lesson-${theme}`)
+
+    // A week plan link for the subject, shown on each of its lessons that week.
+    await page.locator('[data-status]:visible', { hasText: 'Huiswerk' }).first().click()
+    await drawer.waitFor()
+    await drawer.getByRole('button', { name: 'Weekplanning toevoegen' }).click()
+    await drawer.getByRole('textbox', { name: /Weekplanning/ }).fill('https://jfc.itslearning.com/plans/courses/32813/plan/413396')
+    await drawer.locator('form').filter({ has: page.locator('#week-plan') }).getByRole('button', { name: 'Opslaan' }).click()
+    await drawer.getByRole('link', { name: /Weekplanning week/ }).waitFor()
+    await shot(`28-week-plan-${theme}`)
+    const planned = (await drawer.getByRole('heading').first().innerText()).toLowerCase()
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({ state: 'detached' })
+
+    // Search: the button grows into a bar that reads plain questions, typos and all.
+    await page.getByRole('button', { name: 'Zoeken', exact: true }).click()
+    const search = page.getByRole('combobox', { name: 'Zoeken' })
+    await search.fill(`volgnde les ${planned}`)
+    await page.locator('#schedule-search-results [role="option"]').first().waitFor()
+    await shot(`30-search-next-${theme}`)
+    await search.press('Enter')
+    await search.waitFor({ state: 'detached' })
+    await page.getByRole('button', { name: 'Zoeken', exact: true }).click()
+    await search.fill(`weekplanning ${planned}`)
+    await page.locator('#schedule-search-results [role="option"]', { hasText: 'Weekplanning' }).first().waitFor()
+    await shot(`31-search-week-plan-${theme}`)
+    await search.press('Escape')
+    await search.waitFor({ state: 'detached' })
+
+    // The calendar feed links every lesson to Melon: that link opens it, even in another week.
+    const target = await page.evaluate(async () => {
+      const session = (await (await fetch('/api/app/session')).json()).data
+      const account = session.accounts.find((a) => a.role === 'student').id
+      const next = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10)
+      const sched = (await (await fetch(`/api/v1/accounts/${account}/schedule?from=${next}&to=${next}`)).json()).data
+      const l = sched.lessons.find((x) => x.status !== 'cancelled') ?? sched.lessons[0]
+      return l && { account, day: l.date, lesson: l.instance, title: l.title }
+    })
+    if (target) {
+      await page.goto(`${BASE}/?account=${target.account}&day=${target.day}&lesson=${target.lesson}`)
+      await drawer.waitFor()
+      await drawer.getByRole('heading', { name: target.title }).waitFor()
+      await page.waitForURL(`${BASE}/`)
+      await shot(`29-lesson-link-${theme}`)
+      await page.keyboard.press('Escape')
+      await drawer.waitFor({ state: 'detached' })
+    }
     await page.keyboard.press('Escape')
     await page.locator('[data-slot="drawer-popup"]').waitFor({ state: 'detached' })
 
@@ -130,6 +236,36 @@ async function main() {
     await context.close()
   }
 
+  // Someone new links their school: the schedule loads behind a blur and asks
+  // for a PIN, with the "Gekoppeld" toast still on top. "Later" puts it off
+  // until the next visit.
+  for (const theme of ['light', 'dark']) {
+    console.log(`pin prompt, ${theme}`)
+    const { context, page, shot } = await session({ viewport: phone, theme, keepPinPrompt: true })
+    await page.goto(BASE)
+    await page.locator('#school').fill('demo')
+    await page.locator('#secret').fill('123456789012')
+    await page.getByRole('button', { name: 'Koppelen' }).click()
+    const prompt = pinPrompt(page)
+    await prompt.waitFor()
+    await page.getByText(/^Gekoppeld:/).waitFor()
+    await shot(`40-pin-prompt-${theme}`)
+    await prompt.getByRole('button', { name: 'Later' }).click()
+    await prompt.waitFor({ state: 'detached' })
+    await page.reload()
+    await prompt.waitFor()
+    await prompt.getByLabel('Pincode').fill('4821')
+    await prompt.getByRole('button', { name: 'Opslaan' }).click()
+    await prompt.waitFor({ state: 'detached' })
+    await page.getByText(/^Pincode opgeslagen/).waitFor()
+    await shot(`41-pin-saved-${theme}`)
+    await page.reload()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.waitForTimeout(500)
+    if (await prompt.isVisible()) throw new Error('asked for a PIN again after setting one')
+    await context.close()
+  }
+
   // A parent: linking gives one account per child, which can each get a nickname.
   for (const theme of ['light', 'dark']) {
     console.log(`parent, ${theme}`)
@@ -139,10 +275,43 @@ async function main() {
     await page.locator('#secret').fill('ouder')
     await page.getByRole('button', { name: 'Koppelen' }).click()
     await page.locator('[data-status]:visible').first().waitFor()
+    // Look a week ahead, then switch child: the day stays where it was.
+    await page.getByRole('button', { name: 'Volgende week' }).click()
+    const selectedDay = () => page.locator('[aria-current="date"]:visible').first().getAttribute('data-day')
+    const picked = await selectedDay()
     await page.getByRole('button', { name: 'Wissel van account' }).click()
     await page.getByRole('menuitem', { name: /Finn Visser/ }).waitFor()
     await shot(`17-parent-children-${theme}`)
+    await page.getByRole('menuitem', { name: /Finn Visser/ }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    const after = await selectedDay()
+    if (after !== picked) throw new Error(`day changed on switching child: ${picked} -> ${after}`)
+    await shot(`21-parent-same-day-${theme}`)
+
+    // Feedback from a parent is from the parent, about the child that was
+    // open. CI makes the demo parent an admin (MELON_ADMINS), so it can look.
+    await page.getByRole('button', { name: 'Ideeën en bugs' }).click()
+    await page.getByRole('textbox', { name: 'Nieuw bericht' }).fill('Als ik van kind wissel zou de dag gelijk moeten blijven.')
+    await page.getByRole('button', { name: 'Versturen' }).click()
+    await page.getByText('Als ik van kind wissel').first().waitFor()
     await page.keyboard.press('Escape')
+    // The "sent" toast covers the header on a phone; let it fade first.
+    await page.mouse.move(phone.width / 2, phone.height - 10)
+    await page.locator('[data-sonner-toast]').waitFor({ state: 'detached' })
+    await page.getByRole('link', { name: 'Instellingen' }).click()
+    await page.getByRole('link', { name: 'Beheer' }).click()
+    await page.getByRole('tab', { name: /Feedback/ }).click()
+    await page.getByRole('button', { name: /Als ik van kind wissel/ }).first().click()
+    await page.getByText('Van Eva de Vries', { exact: true }).waitFor()
+    await shot(`22-parent-feedback-admin-${theme}`)
+    await page.keyboard.press('Escape')
+
+    // And back from the admin dashboard, the schedule is still on that day.
+    await page.getByRole('link', { name: 'Terug' }).click()
+    await page.getByRole('heading', { name: 'Instellingen' }).waitFor()
+    await page.getByRole('link', { name: 'Terug' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    if ((await selectedDay()) !== picked) throw new Error(`day changed after visiting admin: ${picked} -> ${await selectedDay()}`)
 
     // The "linked" toast sits on top of the header on a phone until it fades.
     // Sonner pauses a toast while the mouse is over it, and the mouse is still
@@ -186,6 +355,60 @@ async function main() {
     await context.close()
   }
 
+  // Detention: drag across periods on the schedule from the add dialog, then see it share the
+  // card of the lesson in that period (or take a free period whole).
+  for (const theme of ['light', 'dark']) {
+    console.log(`detention, ${theme}`)
+    const { context, page, shot } = await session({ viewport: phone, theme })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.getByRole('button', { name: 'Nakomen toevoegen' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Nakomen toevoegen' })
+    await dialog.waitFor()
+    // The dialog steps aside; the periods are dragged over on the schedule itself.
+    await dialog.getByRole('button', { name: 'Kies de uren op je rooster' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    const bar = page.getByRole('region', { name: 'Nakomen toevoegen' })
+    await bar.waitFor()
+    const cells = page.locator('[data-pick-day]:visible')
+    if ((await cells.count()) < 3) throw new Error('no periods to pick a detention from')
+    const a = await cells.nth(1).boundingBox()
+    const b = await cells.nth(2).boundingBox()
+    await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 })
+    await page.mouse.up()
+    await shot(`22-detention-pick-${theme}`)
+    await bar.getByRole('button', { name: 'Klaar' }).click()
+    await dialog.waitFor()
+    if (!/t\/m/.test(await dialog.getByRole('button', { name: /uur, kies opnieuw/ }).innerText())) problems.push('dragging across two periods on the schedule did not pick both')
+    await dialog.getByRole('radio').nth(1).click()
+    await dialog.locator('#detention-location').fill('B014')
+    await dialog.locator('#detention-date').focus()
+    await shot(`23-detention-add-${theme}`)
+    await dialog.getByRole('button', { name: 'Toevoegen' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    await page.locator('[data-status="detention"]:visible').first().waitFor()
+    await page.mouse.move(phone.width / 2, phone.height - 10)
+    await page.waitForFunction(() => !document.querySelector('[data-sonner-toast]'))
+    await page.locator('[data-status="detention"]:visible').first().scrollIntoViewIfNeeded()
+    await shot(`24-detention-schedule-${theme}`)
+    // Change it again from the lesson sheet: the form comes back filled in.
+    await page.locator('[data-status="detention"]:visible').first().click()
+    await page.getByRole('button', { name: 'Aanpassen' }).click()
+    const edit = page.getByRole('dialog', { name: 'Nakomen aanpassen' })
+    await edit.waitFor()
+    if ((await edit.locator('#detention-location').inputValue()) !== 'B014') problems.push('editing a detention did not fill in its location')
+    await edit.locator('#detention-location').fill('B015')
+    await edit.locator('#detention-date').focus()
+    await shot(`25-detention-edit-${theme}`)
+    await edit.getByRole('button', { name: 'Opslaan' }).click()
+    await edit.waitFor({ state: 'detached' })
+    await page.getByText('B015').first().waitFor()
+    await context.close()
+  }
+
   console.log('desktop')
   const { context, page, shot } = await session({ viewport: desktop, theme: 'light' })
   await page.goto(BASE)
@@ -195,12 +418,115 @@ async function main() {
   await page.goto(`${BASE}/docs`)
   await page.waitForLoadState('networkidle')
   await shot('12-api-docs-light')
-  // The admin dashboard: CI starts the demo server with the demo student as admin.
-  await page.goto(`${BASE}/admin`)
-  await page.getByText('Aanmeldingen', { exact: true }).waitFor()
-  await page.getByText('Wanneer wordt Melon geopend?').waitFor()
-  await shot('21-admin-overview-light')
   await context.close()
+
+  // A teacher's week has busy cards (meetings, room changes); each row only grows to its own tallest card.
+  {
+    const { context, page, shot } = await session({ viewport: desktop, theme: 'dark' })
+    await page.goto(BASE)
+    await page.locator('#school').fill('demo')
+    await page.locator('#secret').fill('docent')
+    await page.getByRole('button', { name: 'Koppelen' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await shot('14-week-desktop-teacher-dark')
+    await context.close()
+  }
+
+  // Settings opened from far down the schedule start at the top, not where the schedule was scrolled to.
+  {
+    const { context, page, shot } = await session({ viewport: { width: 390, height: 600 }, theme: 'dark' })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.waitForLoadState('networkidle')
+    await page.mouse.wheel(0, 5000)
+    await page.waitForFunction(() => window.scrollY > 0)
+    await page.getByRole('link', { name: 'Instellingen' }).click()
+    await page.waitForURL('**/settings')
+    await page.getByRole('heading', { name: 'Instellingen' }).waitFor()
+    await page.waitForFunction(() => window.scrollY === 0, null, { timeout: 3000 }).catch(async () => {
+      throw new Error(`settings opened scrolled to ${await page.evaluate(() => window.scrollY)}`)
+    })
+    await shot('15-settings-from-scrolled-dark')
+    await context.close()
+  }
+
+  // The admin dashboard's homework and detention numbers. CI makes the demo parent an admin.
+  {
+    const { context, page, shot } = await session({ viewport: desktop, theme: 'light' })
+    await page.goto(BASE)
+    await page.locator('#school').fill('demo')
+    await page.locator('#secret').fill('ouder')
+    await page.getByRole('button', { name: 'Koppelen' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.goto(`${BASE}/admin`)
+    const planner = page.getByText('Huiswerk en nakomen', { exact: true })
+    await planner.waitFor()
+    await planner.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
+    await shot('13-admin-planner-light')
+
+    // Sign-up growth, active users and when Melon is opened.
+    const signups = page.getByText('Aanmeldingen', { exact: true })
+    await signups.waitFor()
+    await signups.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
+    await shot('23-admin-growth-light')
+    const heat = page.getByText('Wanneer wordt Melon geopend?')
+    await heat.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
+    await shot('24-admin-opened-light')
+
+    // The log sits behind a button in the header, not in the tabs. Make a few
+    // entries first: a teacher name, a subject name and a profile looked at.
+    const put = (url, data) => page.evaluate(([u, d]) => fetch(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).then((r) => r.status), [url, data])
+    await put('/api/app/admin/teachers/demo/jan', { name: 'Jansen' })
+    await put('/api/app/admin/subjects/wis', { nl: 'Wiskunde', en: 'Maths' })
+    await page.evaluate(async () => {
+      const { data } = await fetch('/api/app/admin/profiles').then((r) => r.json())
+      for (const p of data.slice(0, 2)) await fetch(`/api/app/admin/profiles/${p.id}/unlock`, { method: 'POST' })
+    })
+    await page.getByRole('button', { name: 'Logboek openen' }).click()
+    await page.getByRole('heading', { name: 'Logboek' }).waitFor()
+    await page.getByText('Gaf docent').waitFor()
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await shot('16-admin-log-light')
+    // An entry about a name opens the names tab.
+    await page.getByRole('button', { name: /Gaf docent JAN een naam/ }).click()
+    await page.getByRole('tab', { name: 'Namen', selected: true }).waitFor()
+    await context.close()
+  }
+
+  // The homework drawer lists what is overdue and, folded open, what is done.
+  {
+    const { context, page, shot } = await session({ viewport: phone, theme: 'dark' })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    // Homework on a lesson last week (overdue), one this week, and one done.
+    await page.waitForLoadState('networkidle')
+    const accountId = await page.evaluate(() => fetch('/api/app/session').then((r) => r.json()).then((j) => j.data.accounts[0].id))
+    const add = (offset, text, done) =>
+      page.evaluate(
+        async ([id, offset, text, done]) => {
+          const d = new Date()
+          d.setDate(d.getDate() + offset)
+          const day = d.toLocaleDateString('sv')
+          const sched = await fetch(`/api/v1/accounts/${id}/schedule?from=${day}&to=${day}`).then((r) => r.json())
+          const lesson = sched.data.lessons.find((l) => l.status !== 'cancelled')
+          if (!lesson) return
+          const h = await fetch(`/api/v1/accounts/${id}/homework`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ lesson: lesson.id, date: lesson.date, text }) }).then((r) => r.json())
+          if (done) await fetch(`/api/v1/accounts/${id}/homework/${h.data.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ done: true }) })
+        },
+        [accountId, offset, text, done],
+      )
+    for (const o of [-1, -2, -3, -4, -5, -6, -7]) await add(o, 'Opgaven 4 t/m 9 van paragraaf 2', false)
+    for (const o of [-8, -9, -10, -11]) await add(o, 'Samenvatting hoofdstuk 3', true)
+    await page.reload()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.getByRole('button', { name: 'Huiswerk', exact: true }).click()
+    await page.getByRole('heading', { name: 'Te laat' }).waitFor()
+    await page.getByRole('button', { name: /^Af \(/ }).click()
+    await shot('17-homework-overdue-dark')
+    await context.close()
+  }
 
   await browser.close()
   if (problems.length) {

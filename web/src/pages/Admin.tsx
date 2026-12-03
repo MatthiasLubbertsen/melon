@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, Eye, KeyRound, Loader2, LockOpen, LogOut, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Trash2, TriangleAlert, Users, Wrench } from 'lucide-react'
+import { ArrowLeft, BookOpen, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,7 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Avatar, Banner, Chip, ConfirmDialog, CopyField } from '@/components/bits'
 import { KindChip, ThreadRow, ThreadView } from '@/components/Feedback'
 import { PinInput } from '@/components/SignInForm'
-import { api, type AdminAccount, type AdminOverview, type AdminProfile, type AdminSubject, type FeedbackThread, type Suggestion, type UsageChannel } from '@/lib/api'
+import { api, type AdminAccount, type AdminOverview, type Planner, type AdminProfile, type AdminSubject, type FeedbackSummary, type FeedbackThread, type LogEntry, type Suggestion, type UsageChannel } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
 import { useI18n, type Key } from '@/lib/i18n'
 import { useSession } from '@/lib/session'
@@ -40,18 +40,32 @@ function useFormat() {
     const num = new Intl.NumberFormat(locale)
     const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' })
     const dayLong = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' })
-    const when = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    const when = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    const wd = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
+    const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' })
+    const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
     return {
       n: (v: number) => num.format(v),
       day: (iso: string) => day.format(new Date(iso)),
       // "YYYY-MM-DD" is a calendar day, not an instant: read it at noon so no timezone moves it.
       dayOnly: (d: string) => dayLong.format(new Date(`${d}T12:00:00`)),
       when: (iso: string) => when.format(new Date(iso)),
+      time: (iso: string) => time.format(new Date(iso)),
+      longDay: (iso: string) => longDay.format(new Date(iso)),
+      // 0 is Monday. 2024-01-01 was a Monday.
+      weekday: (i: number) => wd.format(new Date(Date.UTC(2024, 0, 1 + i, 12))),
     }
   }, [locale])
 }
 
 // ---- Overview ----
+
+/** A count with the right singular or plural, in the locale's number format. */
+function useCount() {
+  const { t } = useI18n()
+  const f = useFormat()
+  return (base: string, n: number) => t(`${base}_${n === 1 ? 'one' : 'other'}` as Key, { n: f.n(n) })
+}
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
@@ -75,6 +89,7 @@ function days(since: string, today: string): string[] {
 function UsageChart({ data }: { data: AdminOverview }) {
   const { t } = useI18n()
   const f = useFormat()
+  const count = useCount()
   const series = useMemo(() => {
     const by = new Map<string, { lessons: number; requests: number }>()
     for (const u of data.usage) {
@@ -92,7 +107,9 @@ function UsageChart({ data }: { data: AdminOverview }) {
     <Section title={t('usageTitle')} text={t('usageText')}>
       <p className="flex flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
         <span className="font-medium first-letter:uppercase">{f.dayOnly(shown.day)}</span>
-        <span className="text-muted-foreground">{t('usageTip', { lessons: f.n(shown.lessons), requests: f.n(shown.requests) })}</span>
+        <span className="text-muted-foreground">
+          {count('cntLessons', shown.lessons)} · {count('cntRequests', shown.requests)}
+        </span>
       </p>
       <div className="relative" onMouseLeave={() => setHover(null)}>
         <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-border" />
@@ -138,6 +155,7 @@ function UsageChart({ data }: { data: AdminOverview }) {
 function Channels({ data }: { data: AdminOverview }) {
   const { t } = useI18n()
   const f = useFormat()
+  const count = useCount()
   const totals = CHANNELS.map((c) => {
     const rows = data.usage.filter((u) => u.channel === c)
     return { c, lessons: rows.reduce((a, u) => a + u.lessons, 0), requests: rows.reduce((a, u) => a + u.requests, 0) }
@@ -149,7 +167,7 @@ function Channels({ data }: { data: AdminOverview }) {
           <div key={c} className="grid gap-0.5 rounded-xl border p-3">
             <dt className="text-sm text-muted-foreground">{t(`channel_${c}` as Key)}</dt>
             <dd className="text-lg font-semibold tabular-nums">{f.n(lessons)}</dd>
-            <dd className="text-xs text-muted-foreground tabular-nums">{t('requestsCount', { n: f.n(requests) })}</dd>
+            <dd className="text-xs text-muted-foreground tabular-nums">{count('cntRequests', requests)}</dd>
           </div>
         ))}
       </dl>
@@ -300,10 +318,151 @@ function OpenedHeatmap({ data }: { data: AdminOverview }) {
   )
 }
 
-function OverviewTab() {
+const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0)
+
+/** Homework and detentions added per day, stacked. Hovering or focusing a day shows its numbers above. */
+function PlannerChart({ planner }: { planner: Planner }) {
   const { t } = useI18n()
   const f = useFormat()
-  const q = useQuery({ queryKey: ['admin', 'overview'], queryFn: api.admin.overview, refetchInterval: 60_000 })
+  const series = planner.days
+  const [hover, setHover] = useState<number | null>(null)
+  const max = Math.max(1, ...series.map((s) => s.homework + s.detentions))
+  const shown = series[hover ?? series.length - 1]
+  return (
+    <div className="grid gap-2">
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
+        <span className="font-medium first-letter:uppercase">{f.dayOnly(shown.day)}</span>
+        <span className="text-muted-foreground">{t('plannerTip', { homework: f.n(shown.homework), detentions: f.n(shown.detentions) })}</span>
+      </p>
+      <div className="relative" onMouseLeave={() => setHover(null)}>
+        <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-border" />
+        <span className="pointer-events-none absolute top-0 right-0 -translate-y-full pb-0.5 text-[11px] text-muted-foreground tabular-nums">{f.n(max)}</span>
+        <div className="flex h-28 items-end gap-0.5 border-b border-border" aria-hidden="true">
+          {series.map((s, i) => (
+            <div key={s.day} className={cn('flex h-full min-w-0 flex-1 flex-col justify-end transition-opacity', hover !== null && hover !== i && 'opacity-50')} onMouseEnter={() => setHover(i)}>
+              <div className="w-full rounded-t-[4px] bg-cantaloupe" style={{ height: s.detentions ? `max(2px, ${(s.detentions / max) * 100}%)` : 0 }} />
+              <div className={cn('w-full bg-honeydew', !s.detentions && 'rounded-t-[4px]')} style={{ height: s.homework ? `max(2px, ${(s.homework / max) * 100}%)` : 0 }} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+          <span>{f.day(`${series[0].day}T12:00:00`)}</span>
+          <span>{f.day(`${series[series.length - 1].day}T12:00:00`)}</span>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm bg-honeydew" />
+          {t('plannerHomework')}
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span className="size-2.5 rounded-sm bg-cantaloupe" />
+          {t('plannerDetentions')}
+        </span>
+      </div>
+      <table className="sr-only">
+        <caption>{t('plannerTable')}</caption>
+        <thead>
+          <tr>
+            <th>{t('colDay')}</th>
+            <th>{t('plannerHomework')}</th>
+            <th>{t('plannerDetentions')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {series.map((s) => (
+            <tr key={s.day}>
+              <td>{s.day}</td>
+              <td>{s.homework}</td>
+              <td>{s.detentions}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** What people do with homework and detentions: totals, a chart, weekdays and subjects. */
+function PlannerSection({ planner }: { planner: Planner }) {
+  const { t } = useI18n()
+  const f = useFormat()
+  const count = useCount()
+  const p = planner.stats
+  const weekdays = [0, 1, 2, 3, 4, 5, 6].map((i) => f.weekday(i))
+  const wdMax = Math.max(1, ...p.detentionsByWeekday)
+  // Weekends only show when someone actually has detention then.
+  const shownDays = p.detentionsByWeekday.map((n, i) => ({ n, i })).filter(({ n, i }) => i < 5 || n > 0)
+  return (
+    <Section title={t('plannerTitle')}>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
+        <Stat label={t('plannerHomework')} value={f.n(p.homework)} sub={t('plannerHomeworkSub', { done: pct(p.homeworkDone, p.homework), overdue: f.n(p.homeworkOverdue) })} />
+        <Stat label={t('plannerDetentions')} value={f.n(p.detentions)} sub={`${t('plannerUpcoming', { n: f.n(p.detentionsUpcoming) })} · ${count('cntHours', Math.round(p.detentionMinutes / 6) / 10)}`} />
+        <Stat label={t('plannerNew')} value={f.n(p.homeworkNew7d + p.detentionsNew7d)} sub={t('plannerNewSub', { homework: f.n(p.homeworkNew7d), detentions: f.n(p.detentionsNew7d) })} />
+        <Stat label={t('plannerPeople')} value={f.n(p.homeworkAccounts)} sub={`${t('plannerWithDetention', { n: f.n(p.detentionAccounts) })} · ${count('cntPlans', p.weekPlans)}`} />
+      </div>
+      <PlannerChart planner={planner} />
+      <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="grid content-start gap-2">
+          <h3 className="text-sm font-medium">{t('plannerWeekdays')}</h3>
+          {p.detentions === 0 ? (
+            <p className="text-sm text-muted-foreground">{t('plannerNoDetentions')}</p>
+          ) : (
+            <dl className="grid gap-1.5">
+              {shownDays.map(({ n, i }) => (
+                <div key={i} className="grid grid-cols-[2.5rem_minmax(0,1fr)_2rem] items-center gap-2 text-sm">
+                  <dt className="text-muted-foreground first-letter:uppercase">{weekdays[i]}</dt>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                    <div className="h-full rounded-full bg-cantaloupe" style={{ width: `${(n / wdMax) * 100}%` }} />
+                  </div>
+                  <dd className="text-right tabular-nums">{f.n(n)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+        <div className="grid content-start gap-2">
+          <h3 className="text-sm font-medium">{t('plannerSubjects')}</h3>
+          {planner.subjects.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t('plannerNoSubjects')}</p>
+          ) : (
+            <div className="-mx-1 overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="text-left text-muted-foreground">
+                  <tr>
+                    <th className="px-1 py-1.5 font-medium">{t('plannerSubject')}</th>
+                    <th className="px-1 py-1.5 text-right font-medium">{t('plannerHomework')}</th>
+                    <th className="px-1 py-1.5 text-right font-medium">{t('plannerDone')}</th>
+                    <th className="px-1 py-1.5 text-right font-medium">{t('plannerDetentions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums">
+                  {planner.subjects.map((s) => (
+                    <tr key={s.code || '-'} className="border-t">
+                      <td className="max-w-40 truncate px-1 py-2 font-medium" title={s.code ? s.code.toUpperCase() : undefined}>
+                        {s.code ? s.name : <span className="text-muted-foreground">{t('plannerNoSubject')}</span>}
+                      </td>
+                      <td className="px-1 py-2 text-right">{f.n(s.homework)}</td>
+                      <td className="px-1 py-2 text-right">{s.homework ? `${pct(s.homeworkDone, s.homework)}%` : '–'}</td>
+                      <td className="px-1 py-2 text-right">{f.n(s.detentions)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">{t('plannerSubjectsNote')}</p>
+        </div>
+      </div>
+    </Section>
+  )
+}
+
+function OverviewTab() {
+  const { t, lang } = useI18n()
+  const f = useFormat()
+  const count = useCount()
+  const q = useQuery({ queryKey: ['admin', 'overview', lang], queryFn: () => api.admin.overview(lang), refetchInterval: 60_000 })
   if (!q.data) return <div className="grid grid-cols-2 gap-2 md:grid-cols-3">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
   const { stats: s, totals, schools } = q.data
   return (
@@ -311,16 +470,17 @@ function OverviewTab() {
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
         <Stat label={t('statProfiles')} value={f.n(s.profiles)} sub={t('statProfilesSub', { n: f.n(s.profilesNew7d) })} />
         <Stat label={t('statActive')} value={f.n(s.active7d)} sub={t('statActiveSub', { day: f.n(s.active1d), month: f.n(s.active30d) })} />
-        <Stat label={t('statLessons')} value={f.n(totals.lessons)} sub={t('statLessonsSub', { n: f.n(totals.requests) })} />
-        <Stat label={t('statAccounts')} value={f.n(s.accounts)} sub={t('statAccountsSub', { students: f.n(s.students), staff: f.n(s.staff), parents: f.n(s.parents) })} />
+        <Stat label={t('statLessons')} value={f.n(totals.lessons)} sub={count('statLessonsSub', totals.requests)} />
+        <Stat label={t('statAccounts')} value={f.n(s.accounts)} sub={[count('cntStudents', s.students), count('cntStaff', s.staff), count('cntParents', s.parents)].join(' · ')} />
         <Stat label={t('statPins')} value={f.n(s.withPin)} sub={t('statPinsSub', { n: f.n(s.lockedPins) })} />
-        <Stat label={t('statConnections')} value={f.n(s.apiKeys + s.oauthApps + s.calendars)} sub={t('statConnectionsSub', { keys: f.n(s.apiKeys), apps: f.n(s.oauthApps), cal: f.n(s.calendars) })} />
+        <Stat label={t('statConnections')} value={f.n(s.apiKeys + s.oauthApps + s.calendars)} sub={[count('cntKeys', s.apiKeys), count('cntApps', s.oauthApps), count('cntCalendars', s.calendars)].join(' · ')} />
       </div>
       <SignupsChart data={q.data} />
       <ActiveChart data={q.data} />
       <OpenedHeatmap data={q.data} />
       <UsageChart data={q.data} />
       <Channels data={q.data} />
+      <PlannerSection planner={q.data.planner} />
       <Section title={`${t('schoolsTitle')} (${f.n(s.schools)})`}>
         {schools.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('noSchools')}</p>
@@ -334,6 +494,8 @@ function OverviewTab() {
                   <th className="px-1 py-1.5 text-right font-medium">{t('colAccounts')}</th>
                   <th className="px-1 py-1.5 text-right font-medium max-sm:hidden">{t('colStudents')}</th>
                   <th className="px-1 py-1.5 text-right font-medium max-sm:hidden">{t('colStaff')}</th>
+                  <th className="px-1 py-1.5 text-right font-medium max-md:hidden">{t('plannerHomework')}</th>
+                  <th className="px-1 py-1.5 text-right font-medium max-md:hidden">{t('plannerDetentions')}</th>
                 </tr>
               </thead>
               <tbody className="tabular-nums">
@@ -344,6 +506,8 @@ function OverviewTab() {
                     <td className="px-1 py-2 text-right">{f.n(sc.accounts)}</td>
                     <td className="px-1 py-2 text-right max-sm:hidden">{f.n(sc.students)}</td>
                     <td className="px-1 py-2 text-right max-sm:hidden">{f.n(sc.staff)}</td>
+                    <td className="px-1 py-2 text-right max-md:hidden">{f.n(sc.homework)}</td>
+                    <td className="px-1 py-2 text-right max-md:hidden">{f.n(sc.detentions)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -360,6 +524,12 @@ function OverviewTab() {
 /** Who the profile is: a parent by their own name, not their children's. */
 function personName(a: AdminProfile['accounts'][number]) {
   return a.parentCode ? a.parentName || a.parentCode : a.name
+}
+
+/** Who sent it, and which child's schedule was open when that was someone else. */
+function feedbackTitle(f: FeedbackSummary) {
+  const who = f.profileName || f.profileId || '?'
+  return f.accountName && f.accountName !== f.profileName ? `${who} · ${f.accountName}` : who
 }
 
 function profileName(p: AdminProfile, fallback: string) {
@@ -937,7 +1107,7 @@ function TeacherRow({ school, code, name }: { school: string; code: string; name
 function SchoolTeachersSection() {
   const { t, error } = useI18n()
   const qc = useQueryClient()
-  const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: api.admin.overview })
+  const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: () => api.admin.overview() })
   const schools = overview.data?.schools.map((s) => s.school) ?? []
   const [picked, setPicked] = useState<string | null>(null)
   const school = picked ?? schools[0] ?? ''
@@ -1006,33 +1176,152 @@ function SchoolTeachersSection() {
 
 // ---- Log ----
 
-function LogTab() {
+const LOG_ICONS: Record<string, LucideIcon> = {
+  impersonate: Eye,
+  reveal_token: KeyRound,
+  check_account: Stethoscope,
+  read_schedule: Stethoscope,
+  set_pin: KeyRound,
+  remove_pin: KeyRound,
+  unlock_pin: LockOpen,
+  sign_out: LogOut,
+  delete_profile: Trash2,
+  revoke_key: KeyRound,
+  feedback_reply: MessageSquare,
+  feedback_closed: Check,
+  feedback_open: RotateCcw,
+  set_subject: BookOpen,
+  reset_subject: BookOpen,
+  set_teacher: GraduationCap,
+  reset_teacher: GraduationCap,
+}
+
+type LogFilter = 'all' | 'people' | 'feedback' | 'names'
+const logFilter = (e: LogEntry): LogFilter => (e.targetKind === 'profile' ? 'people' : e.targetKind === 'feedback' ? 'feedback' : 'names')
+
+/** "Name (school:code)" as the server writes details: just the name. */
+const nameFromDetail = (d: string) => d.split(/ \(|, /)[0]
+
+/** Who or what an entry is about, readable. */
+function logName(e: LogEntry, t: (k: Key) => string) {
+  switch (e.targetKind) {
+    case 'subject':
+      return e.target.toUpperCase()
+    case 'teacher':
+      return e.target.split(':').pop()!.toUpperCase()
+    default:
+      return e.targetName || (e.targetKind === 'profile' && e.detail ? nameFromDetail(e.detail) : '') || t('logSomeone')
+  }
+}
+
+/** The line under an entry: the time, and what it changed when that helps. */
+function logMeta(e: LogEntry, time: string, t: (k: Key) => string) {
+  const parts = [time]
+  if ((e.action === 'set_subject' || e.action === 'set_teacher') && e.detail) parts.push(`→ ${e.detail}`)
+  if (e.detail.endsWith('via MCP')) parts.push(t('logViaMcp'))
+  if (e.targetGone) parts.push(t('logGone'))
+  return parts.join(' · ')
+}
+
+/**
+ * What admins did, by day. Each entry reads as a sentence about a person or
+ * a name, and opens what it is about: the profile, the feedback thread or
+ * the names tab.
+ */
+function LogView({ onFeedback, onNames }: { onFeedback: (id: string) => void; onNames: () => void }) {
   const { t } = useI18n()
   const f = useFormat()
   const q = useQuery({ queryKey: ['admin', 'log'], queryFn: api.admin.log })
-  if (q.data?.length === 0) return <p className="px-1 text-sm text-muted-foreground">{t('logEmpty')}</p>
+  const [filter, setFilter] = useState<LogFilter>('all')
+  const [profile, setProfile] = useState<string | null>(null)
+  const [now] = useState(() => Date.now())
+  const entries = useMemo(() => (q.data ?? []).filter((e) => filter === 'all' || logFilter(e) === filter), [q.data, filter])
+  // With one admin, naming them on every line is noise.
+  const manyAdmins = new Set(q.data?.map((e) => e.admin)).size > 1
+  const groups = useMemo(() => {
+    const dayKey = (iso: string) => new Date(iso).toLocaleDateString('sv')
+    const today = dayKey(new Date(now).toISOString())
+    const yesterday = dayKey(new Date(now - 864e5).toISOString())
+    const out: { key: string; label: string; items: LogEntry[] }[] = []
+    for (const e of entries) {
+      const key = dayKey(e.at)
+      if (out.at(-1)?.key !== key) out.push({ key, label: key === today ? t('logToday') : key === yesterday ? t('logYesterday') : f.longDay(e.at), items: [] })
+      out.at(-1)!.items.push(e)
+    }
+    return out
+  }, [entries, f, t, now])
+  const open = (e: LogEntry) => {
+    if (e.targetGone) return undefined
+    if (e.targetKind === 'profile') return () => setProfile(e.target)
+    if (e.targetKind === 'feedback') return () => onFeedback(e.target)
+    return onNames
+  }
   return (
-    <ul className="grid gap-2">
-      {q.data?.map((e) => (
-        <li key={e.id} className="grid gap-0.5 rounded-xl border bg-card p-3 text-sm">
-          <span className="text-xs text-muted-foreground">{f.when(e.at)}</span>
-          <span className="min-w-0 break-words">
-            <span className="font-medium">{e.adminName || e.admin}</span> {t(`log_${e.action}` as Key)} <span className="font-mono text-xs">{e.target}</span>
-            {e.detail && <span className="text-muted-foreground"> · {e.detail}</span>}
-          </span>
-        </li>
+    <>
+      <div className="flex items-center gap-2">
+        <History className="size-5 text-muted-foreground" />
+        <h2 className="text-lg font-semibold">{t('tabLog')}</h2>
+      </div>
+      <div role="group" aria-label={t('tabLog')} className="flex flex-wrap gap-1.5">
+        {(['all', 'people', 'feedback', 'names'] as const).map((v) => (
+          <Button key={v} variant={filter === v ? 'default' : 'outline'} className="h-9 rounded-full px-3.5" aria-pressed={filter === v} onClick={() => setFilter(v)}>
+            {t(v === 'all' ? 'logAll' : v === 'people' ? 'logPeople' : v === 'feedback' ? 'logFeedback' : 'logNames')}
+          </Button>
+        ))}
+      </div>
+      {!q.data && <Skeleton className="h-40 rounded-xl" />}
+      {q.data && entries.length === 0 && <p className="px-1 text-sm text-muted-foreground">{t('logEmpty')}</p>}
+      {groups.map((g) => (
+        <section key={g.key} className="grid gap-1.5">
+          <h3 className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase first-letter:uppercase">{g.label}</h3>
+          <ul className="grid divide-y overflow-hidden rounded-xl border bg-card">
+            {g.items.map((e) => {
+              const Icon = LOG_ICONS[e.action] ?? History
+              const [before, after = ''] = t(`log_${e.action}` as Key, { name: '\u0000' }).split('\u0000')
+              const onClick = open(e)
+              const body = (
+                <>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground [&_svg]:size-4">
+                    <Icon />
+                  </span>
+                  <span className="grid min-w-0 flex-1 gap-0.5">
+                    <span className="min-w-0 text-sm break-words">
+                      {manyAdmins && <span className="text-muted-foreground">{e.adminName || e.admin}: </span>}
+                      {before}
+                      <span className="font-semibold">{logName(e, t)}</span>
+                      {after}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground tabular-nums">{logMeta(e, f.time(e.at), t)}</span>
+                  </span>
+                  {onClick && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />}
+                </>
+              )
+              return (
+                <li key={e.id}>
+                  {onClick ? (
+                    <button type="button" onClick={onClick} className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-none">
+                      {body}
+                    </button>
+                  ) : (
+                    <div className="flex items-center gap-3 px-3 py-2.5">{body}</div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       ))}
-    </ul>
+      <ProfileDialog id={profile} onClose={() => setProfile(null)} />
+    </>
   )
 }
 
 // ---- Feedback ----
 
-function FeedbackTab() {
+function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: string | null) => void }) {
   const { t, error } = useI18n()
   const qc = useQueryClient()
   const [status, setStatus] = useState<'open' | 'closed' | undefined>('open')
-  const [open, setOpen] = useState<string | null>(null)
   const list = useQuery({ queryKey: ['admin', 'feedback', status], queryFn: () => api.admin.feedback(status), refetchInterval: 60_000, placeholderData: (prev) => prev })
   const thread = useQuery({ queryKey: ['admin', 'feedback', 'thread', open], queryFn: () => api.admin.feedbackThread(open!), enabled: open !== null })
   const done = (th: FeedbackThread) => {
@@ -1056,7 +1345,7 @@ function FeedbackTab() {
       {list.data?.length === 0 && <p className="px-1 text-sm text-muted-foreground">{t('feedbackNone')}</p>}
       <div className={cn('grid gap-2', list.isPlaceholderData && 'opacity-60')}>
         {list.data?.map((f) => (
-          <ThreadRow key={f.id} thread={f} title={f.profileName || f.profileId} onOpen={() => setOpen(f.id)} />
+          <ThreadRow key={f.id} thread={f} title={feedbackTitle(f)} onOpen={() => setOpen(f.id)} />
         ))}
       </div>
       <Dialog
@@ -1081,6 +1370,7 @@ function FeedbackTab() {
                 </DialogTitle>
                 <DialogDescription>
                   <span className="font-mono text-xs">{th.thread.profileId}</span>
+                  {th.thread.accountName && th.thread.profileName && th.thread.accountName !== th.thread.profileName && <> · {t('feedbackAbout', { name: th.thread.accountName })}</>}
                   {th.thread.page && <> · {t('feedbackPage', { page: th.thread.page })}</>}
                 </DialogDescription>
               </DialogHeader>
@@ -1103,16 +1393,22 @@ export default function Admin() {
   const { t } = useI18n()
   const { session } = useSession()
   const [tab, setTab] = useState('overview')
-  const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: api.admin.overview, enabled: session.admin })
+  const [thread, setThread] = useState<string | null>(null)
+  const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: () => api.admin.overview(), enabled: session.admin })
   const unread = overview.data?.unreadFeedback ?? 0
   if (!session.admin) return null
   return (
+    // As wide as settings, so the back button stays put when going between the two.
     <div className="mx-auto min-h-dvh w-full max-w-3xl px-3 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6">
       <header className="flex h-14 items-center gap-1">
         <Button variant="ghost" size="icon" className="size-11" aria-label={t('back')} render={<Link to="/settings" />}>
           <ArrowLeft className="size-5" />
         </Button>
-        <h1 className="text-xl font-semibold">{t('admin')}</h1>
+        <h1 className="flex-1 text-xl font-semibold">{t('admin')}</h1>
+        {/* The log is for looking something up now and then, so it sits here instead of in the tabs. */}
+        <Button variant={tab === 'log' ? 'secondary' : 'ghost'} size="icon" className="size-11" aria-label={t('logOpen')} title={t('tabLog')} aria-pressed={tab === 'log'} onClick={() => setTab(tab === 'log' ? 'overview' : 'log')}>
+          <History className="size-5" />
+        </Button>
       </header>
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
         <TabsList className="h-11 w-full">
@@ -1123,7 +1419,6 @@ export default function Admin() {
             {t('tabFeedback')}
             {unread > 0 && <span className="ml-1 grid h-5 min-w-5 place-items-center rounded-full bg-watermelon px-1 text-xs font-semibold text-white tabular-nums">{unread}</span>}
           </TabsTrigger>
-          <TabsTrigger value="log">{t('tabLog')}</TabsTrigger>
         </TabsList>
         <TabsContent value="overview" className="grid gap-4">
           <OverviewTab />
@@ -1137,10 +1432,10 @@ export default function Admin() {
           <GlobalSubjectsSection />
         </TabsContent>
         <TabsContent value="feedback" className="grid gap-3">
-          <FeedbackTab />
+          <FeedbackTab open={thread} setOpen={setThread} />
         </TabsContent>
-        <TabsContent value="log" className="grid gap-2">
-          <LogTab />
+        <TabsContent value="log" className="grid gap-3">
+          <LogView onFeedback={(id) => (setTab('feedback'), setThread(id))} onNames={() => setTab('names')} />
         </TabsContent>
       </Tabs>
     </div>

@@ -158,7 +158,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 // ---- overview ----
 
 func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request, _ core.Principal) {
-	out, err := s.overview(r.Context())
+	out, err := s.overview(r.Context(), lang(r))
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -166,12 +166,16 @@ func (s *Server) handleAdminOverview(w http.ResponseWriter, r *http.Request, _ c
 	writeData(w, out)
 }
 
-func (s *Server) overview(ctx context.Context) (map[string]any, error) {
+func (s *Server) overview(ctx context.Context, l string) (map[string]any, error) {
 	// Show what was counted up to now, not up to the last flush.
 	if err := s.Core.Usage.Flush(ctx, s.Store); err != nil {
 		return nil, err
 	}
 	stats, err := s.Store.Stats(ctx)
+	if err != nil {
+		return nil, err
+	}
+	planner, err := s.planner(ctx, l)
 	if err != nil {
 		return nil, err
 	}
@@ -210,6 +214,7 @@ func (s *Server) overview(ctx context.Context) (map[string]any, error) {
 		"today":          s.Core.Today().Format(time.DateOnly),
 		"usage":          usage,
 		"schools":        schools,
+		"planner":        planner,
 	}, nil
 }
 
@@ -273,6 +278,66 @@ func (s *Server) activitySeries(ctx context.Context) (map[string]any, error) {
 		days = append(days, map[string]any{"day": day, "users": len(perDay[day])})
 	}
 	return map[string]any{"days": days, "heat": heat}, nil
+}
+
+type plannerSubject struct {
+	store.PlannerSubject
+	Name string `json:"name"`
+}
+
+type plannerDay struct {
+	Day        string `json:"day"`
+	Homework   int    `json:"homework"`
+	Detentions int    `json:"detentions"`
+}
+
+// planner is what people do with homework and detentions: totals, the
+// subjects they are for, and how many were added each of the last 30 days.
+func (s *Server) planner(ctx context.Context, lang string) (map[string]any, error) {
+	today := s.Core.Today()
+	stats, err := s.Store.Planner(ctx, today.Format(time.DateOnly))
+	if err != nil {
+		return nil, err
+	}
+	top, err := s.Store.PlannerSubjects(ctx, 10)
+	if err != nil {
+		return nil, err
+	}
+	names := map[string]string{}
+	if defaults, err := s.Core.DefaultSubjects(ctx, lang); err == nil {
+		for _, d := range defaults {
+			names[strings.ToLower(d.Code)] = d.Name
+		}
+	}
+	subjects := make([]plannerSubject, 0, len(top))
+	for _, ps := range top {
+		name := names[ps.Code]
+		if name == "" {
+			name = strings.ToUpper(ps.Code)
+		}
+		subjects = append(subjects, plannerSubject{PlannerSubject: ps, Name: name})
+	}
+	first := today.AddDate(0, 0, -29)
+	homework, detentions, err := s.Store.PlannerAddedSince(ctx, first.Unix())
+	if err != nil {
+		return nil, err
+	}
+	days := make([]plannerDay, 30)
+	index := map[string]int{}
+	for i := range days {
+		days[i].Day = first.AddDate(0, 0, i).Format(time.DateOnly)
+		index[days[i].Day] = i
+	}
+	count := func(list []int64, add func(*plannerDay)) {
+		for _, at := range list {
+			if i, ok := index[time.Unix(at, 0).In(s.Core.Loc).Format(time.DateOnly)]; ok {
+				add(&days[i])
+			}
+		}
+	}
+	count(homework, func(d *plannerDay) { d.Homework++ })
+	count(detentions, func(d *plannerDay) { d.Detentions++ })
+	return map[string]any{"stats": stats, "subjects": subjects, "days": days}, nil
 }
 
 // ---- profiles ----
@@ -860,6 +925,26 @@ type logEntry struct {
 	store.LogEntry
 	At        time.Time `json:"at"`
 	AdminName string    `json:"adminName"`
+	// TargetKind says what Target is, so the dashboard can link to it:
+	// profile, feedback, subject or teacher.
+	TargetKind string `json:"targetKind"`
+	// TargetName is a readable name for Target: the person, or the sender of
+	// the feedback. Empty when Melon no longer knows it.
+	TargetName string `json:"targetName"`
+	// TargetGone is true when the profile or feedback no longer exists.
+	TargetGone bool `json:"targetGone"`
+}
+
+func logTargetKind(action string) string {
+	switch action {
+	case "feedback_reply", "feedback_closed", "feedback_open":
+		return "feedback"
+	case "set_subject", "reset_subject":
+		return "subject"
+	case "set_teacher", "reset_teacher":
+		return "teacher"
+	}
+	return "profile"
 }
 
 func (s *Server) adminLog(ctx context.Context, limit int) ([]logEntry, error) {
@@ -867,18 +952,50 @@ func (s *Server) adminLog(ctx context.Context, limit int) ([]logEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Name admins by their first account; ids alone are hard to read.
-	names := map[string]string{}
+	// Name people by their first account; ids alone are hard to read. A
+	// parent goes by their own name, not their child's.
+	type person struct {
+		name string
+		gone bool
+	}
+	people := map[string]person{}
+	lookup := func(id string) person {
+		if p, ok := people[id]; ok {
+			return p
+		}
+		var p person
+		accounts, err := s.Store.Accounts(ctx, id)
+		switch {
+		case err != nil:
+		case len(accounts) == 0:
+			// Deleted profiles keep no accounts.
+			_, err := s.Store.Profile(ctx, id)
+			p.gone = errors.Is(err, store.ErrNotFound)
+		case accounts[0].OwnerName != "":
+			p.name = accounts[0].OwnerName
+		default:
+			p.name = accounts[0].DisplayName
+		}
+		people[id] = p
+		return p
+	}
 	out := []logEntry{}
 	for _, e := range rows {
-		name, ok := names[e.Admin]
-		if !ok {
-			if accounts, err := s.Store.Accounts(ctx, e.Admin); err == nil && len(accounts) > 0 {
-				name = accounts[0].DisplayName
+		le := logEntry{LogEntry: e, At: time.Unix(e.At, 0).UTC(), AdminName: lookup(e.Admin).name, TargetKind: logTargetKind(e.Action)}
+		switch le.TargetKind {
+		case "profile":
+			p := lookup(e.Target)
+			le.TargetName, le.TargetGone = p.name, p.gone
+		case "feedback":
+			owner, _, err := s.Store.FeedbackOwner(ctx, e.Target)
+			if errors.Is(err, store.ErrNotFound) {
+				le.TargetGone = true
+			} else if err == nil {
+				p := lookup(owner)
+				le.TargetName = p.name
 			}
-			names[e.Admin] = name
 		}
-		out = append(out, logEntry{e, time.Unix(e.At, 0).UTC(), name})
+		out = append(out, le)
 	}
 	return out, nil
 }

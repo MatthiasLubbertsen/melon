@@ -138,6 +138,9 @@ var columns = []struct{ table, name, ddl string }{
 	// before release notes existed; new profiles start at '' (nothing to
 	// catch up on).
 	{"users", "releases_seen", "TEXT"},
+	// The name on the linked account that was open when feedback was sent,
+	// so a parent's report says which child it is about.
+	{"feedback", "account_name", "TEXT NOT NULL DEFAULT ''"},
 }
 
 func Open(dataDir string) (*Store, error) {
@@ -147,7 +150,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: one writer; keeps things simple and safe.
-	if _, err := db.Exec(schema + feedbackSchema); err != nil {
+	if _, err := db.Exec(schema + feedbackSchema + homeworkSchema + weekPlanSchema + detentionSchema); err != nil {
 		return nil, err
 	}
 	for _, c := range columns {

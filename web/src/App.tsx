@@ -1,6 +1,6 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom'
 import { ThemeProvider } from 'next-themes'
 import { Toaster } from '@/components/ui/sonner'
 import { FeedbackButton } from '@/components/Feedback'
@@ -28,8 +28,27 @@ function Splash() {
   )
 }
 
+/**
+ * A new page starts at the top. The browser keeps the scroll position across
+ * client-side navigation, so settings opened from far down the schedule would
+ * open at its bottom. Back and forward (POP) keep what the browser restores.
+ */
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  const type = useNavigationType()
+  useEffect(() => {
+    if (type !== 'POP') window.scrollTo(0, 0)
+  }, [pathname, type])
+  return null
+}
+
 function Home() {
-  const { active } = useSession()
+  const { active, accounts, setActive } = useSession()
+  // A link from the calendar feed names the account the lesson belongs to.
+  const wanted = new URLSearchParams(useLocation().search).get('account')
+  useEffect(() => {
+    if (wanted && wanted !== active?.id && accounts.some((a) => a.id === wanted)) setActive(wanted)
+  }, [wanted, active, accounts, setActive])
   return active ? <Schedule key={active.id} /> : <Welcome />
 }
 
@@ -49,6 +68,7 @@ export default function App() {
       <QueryClientProvider client={queryClient}>
         <I18nProvider>
           <BrowserRouter>
+            <ScrollToTop />
             <SessionProvider fallback={<Splash />}>
               <Suspense fallback={<Splash />}>
                 <Routes>

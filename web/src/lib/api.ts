@@ -20,8 +20,30 @@ export type Account = {
 
 export type Person = { code: string; name: string; type: 'student' | 'employee' }
 
+export type Homework = {
+  id: string
+  /** Markdown. */
+  text: string
+  done: boolean
+  createdAt: string
+  updatedAt: string
+  /** The lesson as Melon last saw it; only in the homework list. */
+  lesson?: {
+    instance: string
+    date: string
+    start: string
+    end: string
+    title: string
+    subjects: string[]
+    /** 'gone' when the lesson disappeared from the schedule. */
+    status: 'scheduled' | 'changed' | 'cancelled' | 'gone'
+  }
+}
+
 export type Lesson = {
   id: string
+  /** Stays the same when Zermelo moves the lesson; homework hangs on it. */
+  instance: string
   date: string
   start: string
   end: string
@@ -43,6 +65,10 @@ export type Lesson = {
   online: boolean
   onlineUrl?: string
   optional: boolean
+  /** Only on the account's own schedule. */
+  homework: Homework[]
+  /** The link saved for this subject this week (an itslearning plan, say), or ''. */
+  weekPlan: string
 }
 
 export type Schedule = {
@@ -52,6 +78,10 @@ export type Schedule = {
   lessons: Lesson[]
   summary: { lessons: number; changed: number; cancelled: number }
 }
+
+/** An hour the account added itself, such as detention. Times are school-local "15:30". */
+export type Detention = { id: string; date: string; start: string; end: string; period: { from: number; to: number } | null; subject: string; title: string; location: string }
+export type DetentionInput = Omit<Detention, 'id'>
 
 export type Announcement = { id: string; title: string; text: string; start: string; end: string }
 export type SubjectEntry = { code: string; name: string; defaultName: string; custom: boolean }
@@ -99,8 +129,41 @@ export type AdminStats = {
 }
 export type UsageChannel = 'session' | 'api_key' | 'oauth' | 'calendar' | 'admin'
 export type Usage = { day: string; channel: UsageChannel; requests: number; lessons: number }
-export type SchoolStat = { school: string; profiles: number; accounts: number; students: number; staff: number; teacherNames: number }
-export type AdminOverview = { signups: { day: string; count: number }[]; activity: { days: { day: string; users: number }[]; heat: number[][] }; stats: AdminStats; totals: { requests: number; lessons: number }; since: string; today: string; usage: Usage[]; schools: SchoolStat[]; unreadFeedback: number }
+export type SchoolStat = { school: string; profiles: number; accounts: number; students: number; staff: number; teacherNames: number; homework: number; detentions: number }
+export type PlannerStats = {
+  homework: number
+  homeworkDone: number
+  homeworkOverdue: number
+  homeworkGone: number
+  homeworkChecklists: number
+  homeworkNew7d: number
+  homeworkAccounts: number
+  weekPlans: number
+  detentions: number
+  detentionsUpcoming: number
+  detentionsNew7d: number
+  detentionAccounts: number
+  detentionMinutes: number
+  /** Monday first. */
+  detentionsByWeekday: number[]
+}
+export type Planner = {
+  stats: PlannerStats
+  subjects: { code: string; name: string; homework: number; homeworkDone: number; detentions: number }[]
+  days: { day: string; homework: number; detentions: number }[]
+}
+export type AdminOverview = {
+  signups: { day: string; count: number }[]
+  activity: { days: { day: string; users: number }[]; heat: number[][] }
+  stats: AdminStats
+  totals: { requests: number; lessons: number }
+  since: string
+  today: string
+  usage: Usage[]
+  schools: SchoolStat[]
+  unreadFeedback: number
+  planner: Planner
+}
 export type FeedbackKind = 'idea' | 'bug'
 export type FeedbackSummary = {
   id: string
@@ -115,6 +178,8 @@ export type FeedbackSummary = {
   /** Admin views only. */
   profileId?: string
   profileName?: string
+  /** The linked account that was open when it was sent. */
+  accountName?: string
 }
 export type FeedbackMessage = { id: number; fromAdmin: boolean; body: string; at: string }
 export type FeedbackThread = { thread: FeedbackSummary; messages: FeedbackMessage[] }
@@ -144,7 +209,21 @@ export type AccountCheck = {
   storedAsWide: boolean
   checkedAt: string
 }
-export type LogEntry = { id: number; at: string; admin: string; adminName: string; action: string; target: string; detail: string }
+export type LogEntry = {
+  id: number
+  at: string
+  admin: string
+  adminName: string
+  action: string
+  target: string
+  detail: string
+  /** What target is, so the dashboard can link to it. */
+  targetKind: 'profile' | 'feedback' | 'subject' | 'teacher'
+  /** The person, or who sent the feedback; empty when unknown. */
+  targetName: string
+  /** The profile or feedback no longer exists. */
+  targetGone: boolean
+}
 export type Meta = { fetchedAt?: string; stale?: boolean }
 
 export class ApiError extends Error {
@@ -214,6 +293,23 @@ export const api = {
   resetTeacher: (account: string, code: string) =>
     data(request<void>('DELETE', `/api/v1/accounts/${account}/teachers/${encodeURIComponent(code)}`)),
 
+  detentions: (account: string, p: { from: string; to: string }) => data(request<Detention[]>('GET', `/api/v1/accounts/${account}/detentions${qs(p)}`)),
+  updateDetention: (account: string, id: string, body: DetentionInput) =>
+    data(request<Detention>('PUT', `/api/v1/accounts/${account}/detentions/${encodeURIComponent(id)}`, body)),
+  addDetention: (account: string, body: DetentionInput) => data(request<Detention>('POST', `/api/v1/accounts/${account}/detentions`, body)),
+  deleteDetention: (account: string, id: string) => data(request<void>('DELETE', `/api/v1/accounts/${account}/detentions/${encodeURIComponent(id)}`)),
+  homework: {
+    list: (account: string) => data(request<Homework[]>('GET', `/api/v1/accounts/${account}/homework`)),
+    add: (account: string, lesson: Lesson, text: string) => data(request<Homework>('POST', `/api/v1/accounts/${account}/homework`, { lesson: lesson.id, date: lesson.date, text })),
+    update: (account: string, id: string, change: { text?: string; done?: boolean; moveTo?: string; date?: string }) =>
+      data(request<Homework>('PATCH', `/api/v1/accounts/${account}/homework/${id}`, change)),
+    remove: (account: string, id: string) => data(request<void>('DELETE', `/api/v1/accounts/${account}/homework/${id}`)),
+  },
+
+  setWeekPlan: (account: string, subject: string, week: string, url: string) =>
+    data(request<{ subject: string; week: string; url: string }>('PUT', `/api/v1/accounts/${account}/plans/${encodeURIComponent(subject)}/${week}`, { url })),
+  deleteWeekPlan: (account: string, subject: string, week: string) => data(request<void>('DELETE', `/api/v1/accounts/${account}/plans/${encodeURIComponent(subject)}/${week}`)),
+
   calendar: (account: string) => data(request<Calendar>('GET', `/api/app/accounts/${account}/calendar`)),
   enableCalendar: (account: string) => data(request<Calendar>('POST', `/api/app/accounts/${account}/calendar`, {})),
   disableCalendar: (account: string) => data(request<Calendar>('DELETE', `/api/app/accounts/${account}/calendar`)),
@@ -228,12 +324,12 @@ export const api = {
   feedback: {
     list: () => data(request<FeedbackSummary[]>('GET', '/api/app/feedback')),
     get: (id: string) => data(request<FeedbackThread>('GET', `/api/app/feedback/${id}`)),
-    create: (kind: FeedbackKind, text: string, page: string) => data(request<FeedbackThread>('POST', '/api/app/feedback', { kind, text, page })),
+    create: (kind: FeedbackKind, text: string, page: string, account?: string) => data(request<FeedbackThread>('POST', '/api/app/feedback', { kind, text, page, account })),
     reply: (id: string, text: string) => data(request<FeedbackThread>('POST', `/api/app/feedback/${id}/messages`, { text })),
   },
 
   admin: {
-    overview: () => data(request<AdminOverview>('GET', '/api/app/admin/overview')),
+    overview: (lang?: string) => data(request<AdminOverview>('GET', `/api/app/admin/overview${qs({ lang })}`)),
     feedback: (status?: 'open' | 'closed') => data(request<FeedbackSummary[]>('GET', `/api/app/admin/feedback${qs({ status })}`)),
     feedbackThread: (id: string) => data(request<FeedbackThread>('GET', `/api/app/admin/feedback/${id}`)),
     feedbackReply: (id: string, text: string) => data(request<FeedbackThread>('POST', `/api/app/admin/feedback/${id}/messages`, { text })),

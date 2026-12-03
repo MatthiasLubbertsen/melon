@@ -1,4 +1,4 @@
-import { CalendarRange, CalendarX, Coffee, Info, Layers, MessageSquareHeart, Users, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,76 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'homework-overdue-and-done',
+    date: '2026-11-30',
+    icon: ClockAlert,
+    nl: 'In je huiswerklijst zie je nu ook wat te laat is en wat je al af hebt.',
+    en: 'Your homework list now also shows what is overdue and what you already finished.',
+  },
+  {
+    id: 'pages-open-at-top',
+    date: '2026-11-30',
+    icon: ArrowUpToLine,
+    nl: 'Instellingen openen weer bovenaan, ook als je ver in je rooster had gescrold.',
+    en: 'Settings open at the top again, even when you had scrolled far down your schedule.',
+  },
+  {
+    id: 'week-grid-row-heights',
+    date: '2026-11-30',
+    icon: LayoutGrid,
+    nl: 'Je weekrooster is compacter: één volle les maakt niet meer elk uur hoog.',
+    en: 'Your week is more compact: one busy lesson no longer makes every hour tall.',
+  },
+  {
+    id: 'search-tests',
+    date: '2026-11-26',
+    icon: GraduationCap,
+    nl: 'Zoek je volgende toets: typ "volgende toets wiskunde".',
+    en: 'Find your next test: type "next maths test".',
+  },
+  {
+    id: 'schedule-search',
+    date: '2026-11-26',
+    icon: Search,
+    nl: 'Zoek in je rooster: typ "volgende les economie" of "huiswerk wiskunde morgen".',
+    en: 'Search your schedule: type "next economics lesson" or "maths homework tomorrow".',
+  },
+  {
+    id: 'detention-edit',
+    date: '2026-11-23',
+    icon: Pencil,
+    nl: 'Nakomen aanpassen kan nu: tik erop in je rooster en kies Aanpassen.',
+    en: 'You can now edit detention: tap it on your schedule and choose Edit.',
+  },
+  {
+    id: 'homework-checklists',
+    date: '2026-11-23',
+    icon: ListChecks,
+    nl: 'Huiswerk met een afvinklijstje heeft geen dubbele vinkjes meer.',
+    en: 'Homework with its own checklist no longer shows a second checkbox.',
+  },
+  {
+    id: 'detentions',
+    date: '2026-11-23',
+    icon: Hourglass,
+    nl: 'Moet je nakomen? Zet het in je rooster met de plusknop.',
+    en: 'Got detention? Add it to your schedule with the plus button.',
+  },
+  {
+    id: 'homework',
+    date: '2026-11-23',
+    icon: NotebookPen,
+    nl: 'Zet huiswerk en je weekplanning bij je lessen. Verschuift of vervalt een les, dan gaat huiswerk mee.',
+    en: 'Add homework and week plans to your lessons. If a lesson moves or drops out, homework comes along.',
+  },
+  {
+    id: 'keep-day',
+    date: '2026-11-19',
+    icon: CalendarClock,
+    nl: 'Wissel je van kind of account, dan blijf je op dezelfde dag staan.',
+    en: 'Switching child or account now keeps you on the same day.',
+  },
   {
     id: 'dropped-lesson-named',
     date: '2026-11-20',
