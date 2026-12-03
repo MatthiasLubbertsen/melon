@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Avatar, Chip, ConfirmDialog, CopyField } from '@/components/bits'
+import { ImportPeople } from '@/components/ImportPeople'
 import { LinkDialog } from '@/components/LinkForm'
 import { PinForm } from '@/components/PinForm'
 import { api, type Account, type ApiKey, type Grant } from '@/lib/api'
@@ -681,6 +682,21 @@ function TeachersSection({ accountId }: { accountId: string }) {
   )
 }
 
+/** Things everyone at a school can add to for everyone else. */
+function TogetherTab() {
+  const { t } = useI18n()
+  const { active } = useSession()
+  const [accountId, setAccountId] = useState(active!.id)
+  return (
+    <>
+      <AccountPicker value={accountId} onChange={setAccountId} />
+      <Section title={t('shareNamesTitle')} text={t('shareNamesText')}>
+        <ImportPeople key={accountId} send={(text) => api.importPeople(accountId, text)} />
+      </Section>
+    </>
+  )
+}
+
 function NamesTab() {
   const { active } = useSession()
   const [accountId, setAccountId] = useState(active!.id)
@@ -719,6 +735,7 @@ export function Settings() {
         <TabsList className="h-11 w-full">
           <TabsTrigger value="accounts">{t('tabAccounts')}</TabsTrigger>
           <TabsTrigger value="subjects">{t('tabNames')}</TabsTrigger>
+          <TabsTrigger value="together">{t('tabTogether')}</TabsTrigger>
           <TabsTrigger value="connect">{t('tabConnect')}</TabsTrigger>
           <TabsTrigger value="look">{t('tabLook')}</TabsTrigger>
         </TabsList>
@@ -727,6 +744,9 @@ export function Settings() {
         </TabsContent>
         <TabsContent value="subjects" className="grid gap-4">
           <NamesTab />
+        </TabsContent>
+        <TabsContent value="together" className="grid gap-4">
+          <TogetherTab />
         </TabsContent>
         <TabsContent value="connect" className="grid gap-4">
           <CalendarSection />

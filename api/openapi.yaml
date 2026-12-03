@@ -342,7 +342,7 @@ paths:
       operationId: importPeople
       summary: Add people to the school's names
       description: |
-        For staff accounts. Adds the people in a pasted list to the names Melon
+        Any account can do this, for its own school. Adds the people in a pasted list to the names Melon
         keeps for the school, so they can be found by name with *Search people*.
         Entries look like `Name <12345@school.nl>`, separated by commas,
         semicolons or new lines. The part before the `@` is the code. Names that
@@ -374,7 +374,6 @@ paths:
                       skipped: { type: integer, description: Entries that could not be read. }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
   /accounts/{account}/teachers:
     parameters:
       - $ref: "#/components/parameters/account"

@@ -68,14 +68,12 @@ func (s *Service) ImportPeopleForSchool(ctx context.Context, school, text string
 	return ImportResult{Added: added, Known: len(people) - added, Skipped: skipped}, nil
 }
 
-// ImportPeople lets a staff account add people to its school's names.
+// ImportPeople lets any account add people to its school's names, students and
+// teachers alike. Names that are already known stay as they were.
 func (s *Service) ImportPeople(ctx context.Context, p Principal, accountID, text string) (ImportResult, error) {
 	a, _, err := s.account(ctx, p, accountID)
 	if err != nil {
 		return ImportResult{}, err
-	}
-	if a.Role != "employee" {
-		return ImportResult{}, Errf(http.StatusForbidden, "forbidden", "Only staff accounts can add people.")
 	}
 	return s.ImportPeopleForSchool(ctx, a.School, text)
 }
