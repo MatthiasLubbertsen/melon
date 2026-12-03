@@ -250,7 +250,7 @@ async function main() {
     await shot(`16-teacher-import-people-${theme}`)
     await page.getByRole('button', { name: 'Toevoegen', exact: true }).click()
     // The second theme runs on the same data, so only the wording is stable.
-    await page.getByText(/toegevoegd, d+ stonden er al/).waitFor()
+    await page.getByText(/toegevoegd, \d+ stonden er al/).waitFor()
     await context.close()
   }
 
