@@ -97,7 +97,7 @@ async function main() {
     await box.press('Enter')
     await box.press('Enter')
     await box.pressSequentially('Inleveren via ')
-    await drawer.getByRole('button', { name: 'Link' }).click()
+    await drawer.getByRole('button', { name: 'Link', exact: true }).click()
     await box.pressSequentially('de ELO')
     await box.press('End')
     await box.press('ArrowLeft')
