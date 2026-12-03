@@ -133,7 +133,7 @@ var mcpTools = []mcpTool{
 	},
 	{
 		Name: "search_people", Title: "Search people",
-		Description: "Find students and teachers by name or code, to then view their schedule with get_schedule. Only works for accounts where canViewOthers is true.",
+		Description: "Find students and teachers by name or code, to then view their schedule with get_schedule. Accounts with canViewOthers search Zermelo's list; other staff accounts only find people who use Melon and gave their name there.",
 		InputSchema: schema([]string{"query"}, map[string]any{"account": accountProp, "query": str("Part of a name, or a code.")}),
 		Annotations: readOnly,
 		run: func(ctx context.Context, s *Server, p core.Principal, a mcpArgs) (any, error) {

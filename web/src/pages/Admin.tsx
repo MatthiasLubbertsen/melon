@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
+import { ImportPeople } from '@/components/ImportPeople'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -1145,6 +1146,7 @@ function SchoolTeachersSection() {
               </button>
             ))}
           </div>
+          <ImportPeople send={(text) => api.admin.importPeople(school, text)} />
           <form
             className="flex items-end gap-2 rounded-xl border border-dashed p-3"
             onSubmit={(e) => {

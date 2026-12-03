@@ -236,10 +236,21 @@ async function main() {
     await page.locator('[data-status]:visible').first().waitFor()
     await page.getByRole('button', { name: 'Wissel van account' }).click()
     await page.getByRole('menuitem', { name: /Noor Bakker/ }).click()
-    const field = page.getByLabel('Rooster opzoeken met een code (123456, abc)')
+    const field = page.getByLabel('Zoek op naam of code (123456, abc)')
     await field.waitFor()
+    // A name finds the person among the people who use Melon at the school.
+    await field.fill('van')
+    await page.getByRole('option').first().waitFor()
+    await shot(`16-teacher-name-lookup-${theme}`)
     await field.fill('123456')
     await shot(`16-teacher-code-lookup-${theme}`)
+    // Teachers add students themselves by pasting a list.
+    await page.getByRole('button', { name: 'Namen toevoegen' }).click()
+    await page.getByLabel('Lijst').fill('Anna Jansen <20001@school.nl>, Dana Smit <20005@school.nl>')
+    await shot(`16-teacher-import-people-${theme}`)
+    await page.getByRole('button', { name: 'Toevoegen', exact: true }).click()
+    // The second theme runs on the same data, so only the wording is stable.
+    await page.getByText(/toegevoegd, \d+ stonden er al/).waitFor()
     await context.close()
   }
 

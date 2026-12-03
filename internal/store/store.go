@@ -152,7 +152,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: one writer; keeps things simple and safe.
-	if _, err := db.Exec(schema + feedbackSchema + homeworkSchema + weekPlanSchema + detentionSchema); err != nil {
+	if _, err := db.Exec(schema + feedbackSchema + homeworkSchema + weekPlanSchema + detentionSchema + peopleSchema); err != nil {
 		return nil, err
 	}
 	for _, c := range columns {
@@ -165,6 +165,9 @@ func Open(dataDir string) (*Store, error) {
 				return nil, err
 			}
 		}
+	}
+	if _, err := db.Exec(peopleBackfill); err != nil {
+		return nil, err
 	}
 	return &Store{db: db}, nil
 }
@@ -421,10 +424,16 @@ func (s *Store) UpsertAccount(ctx context.Context, a Account, seal func(id strin
 	case err == nil:
 		_, err = s.db.ExecContext(ctx, `UPDATE accounts SET display_name = ?, role = ?, wide = ?, token_enc = ?, token_expires = ?, owner_code = ?, owner_name = ? WHERE id = ?`,
 			a.DisplayName, a.Role, a.Wide, seal(existing), a.TokenExpires, a.OwnerCode, a.OwnerName, existing)
+		if err == nil {
+			err = s.RememberPerson(ctx, a)
+		}
 		return existing, err
 	case errors.Is(err, sql.ErrNoRows):
 		_, err = s.db.ExecContext(ctx, `INSERT INTO accounts (id, user_id, school, zermelo_user, display_name, role, wide, token_enc, token_expires, created_at, owner_code, owner_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
 			a.ID, a.UserID, a.School, a.ZermeloUser, a.DisplayName, a.Role, a.Wide, seal(a.ID), a.TokenExpires, now(), a.OwnerCode, a.OwnerName)
+		if err == nil {
+			err = s.RememberPerson(ctx, a)
+		}
 		return a.ID, err
 	default:
 		return "", err

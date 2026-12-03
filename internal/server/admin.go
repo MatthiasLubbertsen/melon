@@ -149,6 +149,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/app/admin/teachers", s.adminOnly(s.handleAdminTeachers))
 	mux.HandleFunc("PUT /api/app/admin/teachers/{school}/{code}", s.adminOnly(s.handleAdminSetTeacher))
 	mux.HandleFunc("DELETE /api/app/admin/teachers/{school}/{code}", s.adminOnly(s.handleAdminDeleteTeacher))
+	mux.HandleFunc("POST /api/app/admin/people/import", s.adminOnly(s.handleAdminImportPeople))
 	mux.HandleFunc("GET /api/app/admin/suggestions", s.adminOnly(s.handleAdminSuggestions))
 	mux.HandleFunc("GET /api/app/admin/log", s.adminOnly(s.handleAdminLog))
 	// Not admin-gated: the session is the other profile's until this ends it.

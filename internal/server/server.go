@@ -71,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/accounts/{account}", s.authed(s.handleAccount))
 	mux.HandleFunc("GET /api/v1/accounts/{account}/schedule", s.authed(s.handleSchedule))
 	mux.HandleFunc("GET /api/v1/accounts/{account}/people", s.authed(s.handlePeople))
+	mux.HandleFunc("POST /api/v1/accounts/{account}/people/import", s.authed(s.handleImportPeople))
 	mux.HandleFunc("GET /api/v1/accounts/{account}/announcements", s.authed(s.handleAnnouncements))
 	mux.HandleFunc("GET /api/v1/accounts/{account}/subjects", s.authed(s.handleSubjects))
 	mux.HandleFunc("PUT /api/v1/accounts/{account}/subjects/{code}", s.authed(s.handleSetSubject))
