@@ -249,7 +249,8 @@ async function main() {
     await page.getByLabel('Lijst').fill('Anna Jansen <20001@school.nl>, Dana Smit <20005@school.nl>')
     await shot(`16-teacher-import-people-${theme}`)
     await page.getByRole('button', { name: 'Toevoegen', exact: true }).click()
-    await page.getByText('2 toegevoegd').waitFor()
+    // The second theme runs on the same data, so only the wording is stable.
+    await page.getByText(/toegevoegd, d+ stonden er al/).waitFor()
     await context.close()
   }
 
