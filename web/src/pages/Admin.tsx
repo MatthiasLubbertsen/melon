@@ -467,11 +467,13 @@ function OverviewTab() {
   const { stats: s, totals, schools } = q.data
   return (
     <>
-      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <Stat label={t('statProfiles')} value={f.n(s.profiles)} sub={t('statProfilesSub', { n: f.n(s.profilesNew7d) })} />
         <Stat label={t('statActive')} value={f.n(s.active7d)} sub={t('statActiveSub', { day: f.n(s.active1d), month: f.n(s.active30d) })} />
         <Stat label={t('statLessons')} value={f.n(totals.lessons)} sub={count('statLessonsSub', totals.requests)} />
         <Stat label={t('statAccounts')} value={f.n(s.accounts)} sub={[count('cntStudents', s.students), count('cntStaff', s.staff), count('cntParents', s.parents)].join(' · ')} />
+        <Stat label={t('statTeachers')} value={f.n(s.staffProfiles)} sub={count('cntAccounts', s.staff)} />
+        <Stat label={t('statParents')} value={f.n(s.parentProfiles)} sub={count('cntAccounts', s.parents)} />
         <Stat label={t('statPins')} value={f.n(s.withPin)} sub={t('statPinsSub', { n: f.n(s.lockedPins) })} />
         <Stat label={t('statConnections')} value={f.n(s.apiKeys + s.oauthApps + s.calendars)} sub={[count('cntKeys', s.apiKeys), count('cntApps', s.oauthApps), count('cntCalendars', s.calendars)].join(' · ')} />
       </div>
