@@ -83,18 +83,24 @@ export const lineOf = (layout: WeekLayout, period: number) => 2 * (period - layo
 /** How many grid lines a run of periods covers, the gaps between them included. */
 export const spanOf = (from: number, to: number) => 2 * (to - from) + 1
 
-export function layoutWeek(byDay: Map<string, Lesson[]>, days: string[]): WeekLayout {
-  // The most common start and end of each period this week.
+export function layoutWeek(byDay: Map<string, Lesson[]>, days: string[], shortDays: string[] = []): WeekLayout {
+  // The most common start and end of each period this week. Days with shorter lessons
+  // (class meetings) do not set the usual times, unless every day is one.
   const seen = new Map<number, { starts: number[]; ends: number[] }>()
-  for (const ls of byDay.values()) {
-    for (const l of ls) {
-      if (!l.period || isDetention(l)) continue
-      const s = seen.get(l.period.from) ?? { starts: [], ends: [] }
-      s.starts.push(minuteOfDay(l.start))
-      if (l.period.to === l.period.from) s.ends.push(minuteOfDay(l.end))
-      seen.set(l.period.from, s)
+  const collect = (skipShort: boolean) => {
+    for (const [d, ls] of byDay) {
+      if (skipShort && shortDays.includes(d)) continue
+      for (const l of ls) {
+        if (!l.period || isDetention(l)) continue
+        const s = seen.get(l.period.from) ?? { starts: [], ends: [] }
+        s.starts.push(minuteOfDay(l.start))
+        if (l.period.to === l.period.from) s.ends.push(minuteOfDay(l.end))
+        seen.set(l.period.from, s)
+      }
     }
   }
+  collect(true)
+  if (seen.size === 0) collect(false)
   const mode = (xs: number[]) => {
     const count = new Map<number, number>()
     for (const x of xs) count.set(x, (count.get(x) ?? 0) + 1)
@@ -218,9 +224,12 @@ export function layoutWeek(byDay: Map<string, Lesson[]>, days: string[]): WeekLa
     }
     const bounds = (c: Cell) => (c.kind === 'lessons' ? { start: c.start, end: c.end, from: c.from, to: c.to } : { ...times.get(c.period), from: c.period, to: c.period })
     const breaks: DayLayout['breaks'] = []
+    const short = shortDays.includes(d)
     for (let k = 1; k < cells.length; k++) {
       const a = bounds(cells[k - 1])
       const b = bounds(cells[k])
+      // A short day has its own times; a free period has only the usual ones, so a gap there would be a guess.
+      if (short && (cells[k - 1].kind === 'free' || cells[k].kind === 'free')) continue
       if (a.end === undefined || b.start === undefined) continue
       const minutes = b.start - a.end
       if (minutes >= MIN_BREAK) breaks.push({ after: a.to, minutes })
