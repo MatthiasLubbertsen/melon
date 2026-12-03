@@ -66,6 +66,7 @@ export function DetentionDialog({
   const [subject, setSubject] = useState('')
   const [note, setNote] = useState('')
   const [location, setLocation] = useState('')
+  const [label, setLabel] = useState('')
 
   // Start fresh on the day being looked at for every new detention, or from the one being changed.
   useEffect(() => {
@@ -76,6 +77,8 @@ export function DetentionDialog({
     setSubject(editing?.subject ?? '')
     setNote(editing?.title ?? '')
     setLocation(editing?.location ?? '')
+    // Appointments made before labels existed were all detention.
+    setLabel(editing ? editing.label || t('detention') : t('detention'))
     // Not on day: the day changes while picking on the schedule, and that must not empty the form.
   }, [session]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -114,7 +117,7 @@ export function DetentionDialog({
 
   const add = useMutation({
     mutationFn: () => {
-      const body = { date, start, end, period: range, subject, title: note.trim(), location: location.trim() }
+      const body = { date, start, end, period: range, subject, title: note.trim(), location: location.trim(), label: label.trim() }
       return editing ? api.updateDetention(accountId, editing.id, body) : api.addDetention(accountId, body)
     },
     onSuccess: () => {
@@ -167,6 +170,27 @@ export function DetentionDialog({
               <Input id="detention-end" type="time" required value={end} onChange={(e) => typed(start, e.target.value)} className="h-11 text-base" aria-invalid={badTime || undefined} />
             </div>
             {badTime && <p className="col-span-2 -mt-1 text-sm text-watermelon-ink">{t('detentionTimeInvalid')}</p>}
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="detention-label">{t('detentionLabel')}</Label>
+            <div role="group" aria-label={t('detentionLabel')} className="flex flex-wrap gap-1.5">
+              {t('detentionPresets').split(',').map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  aria-pressed={label.trim() === p}
+                  onClick={() => setLabel(p)}
+                  className={cn(
+                    'h-8 rounded-full border px-3 text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                    label.trim() === p ? 'border-primary bg-primary text-primary-foreground' : 'hover:bg-muted',
+                  )}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <Input id="detention-label" value={label} onChange={(e) => setLabel(e.target.value)} maxLength={20} autoComplete="off" className="h-11 text-base" />
           </div>
 
           <div className="grid gap-1.5">

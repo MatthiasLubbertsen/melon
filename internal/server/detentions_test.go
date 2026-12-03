@@ -26,7 +26,7 @@ func TestDetentions(t *testing.T) {
 		}
 	}
 
-	code, body := c.do("POST", base, "", map[string]any{"date": day, "start": "15:30", "end": "16:20", "period": map[string]any{"from": 8, "to": 8}, "subject": "WI", "location": "112"})
+	code, body := c.do("POST", base, "", map[string]any{"date": day, "start": "15:30", "end": "16:20", "period": map[string]any{"from": 8, "to": 8}, "subject": "WI", "location": "112", "label": "SO"})
 	if code != http.StatusCreated {
 		t.Fatalf("add: %d %v", code, body)
 	}
@@ -45,7 +45,7 @@ func TestDetentions(t *testing.T) {
 	if l == nil {
 		t.Fatal("detention missing from the schedule")
 	}
-	if l["type"] != "detention" || l["title"] != "Wiskunde" || l["locations"].([]any)[0] != "112" {
+	if l["type"] != "detention" || l["title"] != "Wiskunde" || l["label"] != "SO" || l["locations"].([]any)[0] != "112" {
 		t.Errorf("detention lesson: %v", l)
 	}
 

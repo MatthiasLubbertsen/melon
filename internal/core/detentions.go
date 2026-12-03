@@ -26,6 +26,8 @@ type Detention struct {
 	Subject  string `json:"subject"`
 	Title    string `json:"title"`
 	Location string `json:"location"`
+	// Label is what kind of appointment it is: Nakomen, SO, Herkansing, ... Empty means Nakomen.
+	Label string `json:"label"`
 }
 
 type DetentionInput struct {
@@ -36,10 +38,11 @@ type DetentionInput struct {
 	Subject  string  `json:"subject"`
 	Title    string  `json:"title"`
 	Location string  `json:"location"`
+	Label    string  `json:"label"`
 }
 
 func toDetention(d store.Detention) Detention {
-	out := Detention{ID: d.ID, Date: d.Date, Start: d.Start, End: d.End, Subject: d.Subject, Title: d.Title, Location: d.Location}
+	out := Detention{ID: d.ID, Date: d.Date, Start: d.Start, End: d.End, Subject: d.Subject, Title: d.Title, Location: d.Location, Label: d.Label}
 	if d.PeriodFrom > 0 {
 		out.Period = &Period{From: d.PeriodFrom, To: d.PeriodTo}
 	}
@@ -83,6 +86,7 @@ func checkDetention(in DetentionInput, loc *time.Location) (store.Detention, err
 		Subject:  strings.ToLower(strings.TrimSpace(in.Subject)),
 		Title:    strings.TrimSpace(in.Title),
 		Location: strings.TrimSpace(in.Location),
+		Label:    strings.TrimSpace(in.Label),
 	}
 	if in.Period != nil {
 		if in.Period.From < 1 || in.Period.To < in.Period.From || in.Period.To > 20 {
@@ -90,8 +94,8 @@ func checkDetention(in DetentionInput, loc *time.Location) (store.Detention, err
 		}
 		d.PeriodFrom, d.PeriodTo = in.Period.From, in.Period.To
 	}
-	if len(d.Subject) > 32 || len([]rune(d.Title)) > 80 || len([]rune(d.Location)) > 40 {
-		return bad("'subject' can be at most 32 characters, 'title' 80 and 'location' 40.")
+	if len(d.Subject) > 32 || len([]rune(d.Title)) > 80 || len([]rune(d.Location)) > 40 || len([]rune(d.Label)) > 20 {
+		return bad("'subject' can be at most 32 characters, 'title' 80, 'location' 40 and 'label' 20.")
 	}
 	return d, nil
 }
@@ -165,7 +169,7 @@ func (s *Service) detentionLessons(ctx context.Context, a store.Account, from, t
 		l := Lesson{
 			ID: d.ID, Date: d.Date, Start: at(d.Start), End: at(d.End), Type: "detention",
 			Subjects: []Subject{}, Teachers: []Teacher{}, Locations: []string{}, Groups: []string{},
-			Status: "scheduled", Changes: []string{}, Previous: map[string]string{}, Note: d.Title,
+			Status: "scheduled", Changes: []string{}, Previous: map[string]string{}, Note: d.Title, Label: d.Label,
 		}
 		if d.PeriodFrom > 0 {
 			l.Period = &Period{From: d.PeriodFrom, To: d.PeriodTo}
@@ -180,6 +184,8 @@ func (s *Service) detentionLessons(ctx context.Context, a store.Account, from, t
 			l.Title = name
 		case d.Title != "":
 			l.Title, l.Note = d.Title, ""
+		case d.Label != "":
+			l.Title = d.Label
 		case lang == "en":
 			l.Title = "Detention"
 		default:
