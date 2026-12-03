@@ -7,9 +7,13 @@ Read [README.md](README.md) for the layout, how to run it and how to test.
 Melon shows a one-time "Nieuw in Melon" dialog listing what changed since
 someone last opened it. The notes come from `web/src/content/releases.ts`.
 
-When your change is something a user of the web app, the API, the MCP server
-or the calendar feed would notice, add one entry **at the top** of that
-list in the same pull request:
+Only a **new feature or a big change** gets a note. Small tweaks, such as
+timetable and layout fixes, spacing, wording, colours or a bug fix, do not,
+even when people can see them. When in doubt, skip it.
+
+When your change is a new feature or big change that a user of the web app,
+the API, the MCP server or the calendar feed would notice, add one entry
+**at the top** of that list in the same pull request:
 
 ```ts
 {

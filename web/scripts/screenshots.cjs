@@ -465,6 +465,15 @@ async function main() {
     await planner.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
     await shot('13-admin-planner-light')
 
+    // Sign-up growth, active users and when Melon is opened.
+    const signups = page.getByText('Aanmeldingen', { exact: true })
+    await signups.waitFor()
+    await signups.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
+    await shot('23-admin-growth-light')
+    const heat = page.getByText('Wanneer wordt Melon geopend?')
+    await heat.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
+    await shot('24-admin-opened-light')
+
     // The log sits behind a button in the header, not in the tabs. Make a few
     // entries first: a teacher name, a subject name and a profile looked at.
     const put = (url, data) => page.evaluate(([u, d]) => fetch(u, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(d) }).then((r) => r.status), [url, data])
