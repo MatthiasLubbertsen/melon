@@ -20,7 +20,7 @@ async function main() {
   // After the schedule loads, a profile without a PIN is asked to choose one.
   // Flows that are about something else wave it off with "Later" as soon as
   // it shows (see session()).
-  const pinPrompt = (page) => page.getByRole('dialog', { name: /Kies een pincode|Choose a PIN/ })
+  const pinPrompt = (page) => page.getByRole('dialog', { name: /Verzin een pincode|Make up a PIN/ })
 
   async function session({ viewport, theme, lang = 'nl', keepPinPrompt = false }) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: SCALE, colorScheme: theme, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', hasTouch: viewport.width < 600 })
@@ -29,7 +29,7 @@ async function main() {
       await context.addInitScript(() => {
         new MutationObserver(() => {
           for (const d of document.querySelectorAll('[role="dialog"]:not([data-closed])')) {
-            if (!/Kies een pincode|Choose a PIN/.test(d.querySelector('h2')?.textContent ?? '')) continue
+            if (!/Verzin een pincode|Make up a PIN/.test(d.querySelector('h2')?.textContent ?? '')) continue
             for (const b of d.querySelectorAll('button')) if (b.textContent === 'Later') b.click()
           }
         }).observe(document, { childList: true, subtree: true })
