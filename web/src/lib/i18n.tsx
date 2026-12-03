@@ -628,7 +628,7 @@ const en: typeof nl = {
   change_group: 'Different group',
   change_time: 'Moved',
   wasValue: '(was {value})',
-  type_exam: 'Exam',
+  type_exam: 'Test',
   type_activity: 'Activity',
   type_choice: 'Elective',
   type_talk: 'Meeting',
