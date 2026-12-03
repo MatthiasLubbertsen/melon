@@ -229,9 +229,9 @@ async function main() {
     await page.locator('[data-status]:visible').first().waitFor()
     await page.getByRole('button', { name: 'Wissel van account' }).click()
     await page.getByRole('menuitem', { name: /Noor Bakker/ }).click()
-    const field = page.getByLabel('Rooster opzoeken met een code (16528, dh)')
+    const field = page.getByLabel('Rooster opzoeken met een code (123456, abc)')
     await field.waitFor()
-    await field.fill('16528')
+    await field.fill('123456')
     await shot(`16-teacher-code-lookup-${theme}`)
     await context.close()
   }
