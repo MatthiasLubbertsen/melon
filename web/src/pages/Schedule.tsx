@@ -31,6 +31,9 @@ const place = 'md:[grid-column:var(--c)] md:[grid-row:var(--r)/span_var(--s)] md
 // remounts it, and so does a trip to the admin dashboard or settings. It is
 // kept for the browser tab, and only for the calendar day it was picked on,
 // so tomorrow starts at today again.
+/** How tall (in rem) the row for a break of this length is: a short break stays a line, a lunch break is a gap. */
+const breakHeight = (minutes: number) => 0.75 + minutes * 0.1
+
 /** Minutes since midnight as 13:05. */
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 
@@ -212,6 +215,11 @@ export function Schedule() {
   // page has to keep scrolling and swiping to other days, so a tap picks a period (a second tap stretches
   // it to there) and a long press starts a drag, like moving an event in a calendar app.
   const slots = useMemo(() => detentionSlots(layout.times), [layout.times])
+  // A longer break gets more room: its row is as tall as the longest break any day has there.
+  const breakRow = (after: number) => {
+    const m = Math.max(0, ...[...layout.days.values()].flatMap((d) => d.breaks.filter((b) => b.after === after).map((b) => b.minutes)))
+    return m ? `minmax(${breakHeight(m)}rem,auto)` : 'auto'
+  }
   const anchor = useRef<PickedPeriods | null>(null)
   /** A long press is dragging: the page holds still and a sideways move is no swipe. */
   const held = useRef(false)
@@ -528,7 +536,7 @@ export function Schedule() {
         {/* One grid for the week on desktop: a column per day and a row per period, so the hours line up across days. */}
         {/* Each period row grows to its own tallest card, with a floor so ordinary rows look the same. 1fr rows would all grow to the week's single tallest card. */}
         <div
-          style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: layout.rows }, (_, k) => (k % 2 === 0 ? 'minmax(5.25rem,auto)' : 'auto'))].join(' ') } as CSSProperties}
+          style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: layout.rows }, (_, k) => (k % 2 === 0 ? 'minmax(5.25rem,auto)' : breakRow(layout.first + (k - 1) / 2)))].join(' ') } as CSSProperties}
           className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
         >
           {days.map((d, i) => {
@@ -585,7 +593,7 @@ export function Schedule() {
                           )}
                           {/* A break sits on the grid line between two periods. */}
                           {pause && (
-                            <div style={at(lineOf(layout, last) + 1)} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground')}>
+                            <div style={{ ...at(lineOf(layout, last) + 1), '--bh': `${pause.minutes * 0.08}rem` } as CSSProperties} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground max-md:min-h-[var(--bh)]')}>
                               <span aria-hidden="true" className="h-px flex-1 bg-border" />
                               {t('breakFor', { n: pause.minutes })}
                               <span aria-hidden="true" className="h-px flex-1 bg-border" />
