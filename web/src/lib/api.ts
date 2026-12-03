@@ -100,7 +100,7 @@ export type AdminStats = {
 export type UsageChannel = 'session' | 'api_key' | 'oauth' | 'calendar' | 'admin'
 export type Usage = { day: string; channel: UsageChannel; requests: number; lessons: number }
 export type SchoolStat = { school: string; profiles: number; accounts: number; students: number; staff: number; teacherNames: number }
-export type AdminOverview = { stats: AdminStats; totals: { requests: number; lessons: number }; since: string; today: string; usage: Usage[]; schools: SchoolStat[]; unreadFeedback: number }
+export type AdminOverview = { signups: { day: string; count: number }[]; activity: { days: { day: string; users: number }[]; heat: number[][] }; stats: AdminStats; totals: { requests: number; lessons: number }; since: string; today: string; usage: Usage[]; schools: SchoolStat[]; unreadFeedback: number }
 export type FeedbackKind = 'idea' | 'bug'
 export type FeedbackSummary = {
   id: string

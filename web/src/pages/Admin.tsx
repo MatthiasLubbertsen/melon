@@ -157,6 +157,149 @@ function Channels({ data }: { data: AdminOverview }) {
   )
 }
 
+/** Profiles over time as a growing line, like star-history. Hovering a day shows the running total. */
+function SignupsChart({ data }: { data: AdminOverview }) {
+  const { t } = useI18n()
+  const f = useFormat()
+  const series = useMemo(() => {
+    const out: { day: string; n: number; total: number }[] = []
+    for (const s of data.signups) out.push({ day: s.day, n: s.count, total: (out[out.length - 1]?.total ?? 0) + s.count })
+    return out
+  }, [data.signups])
+  const [hover, setHover] = useState<number | null>(null)
+  if (series.length === 0) return null
+  const max = Math.max(1, series[series.length - 1].total)
+  const last = series.length - 1
+  const x = (i: number) => (last === 0 ? 100 : (i / last) * 100)
+  const y = (v: number) => 38 - (v / max) * 36
+  // One day of history is a flat line, not a spike.
+  const line = last === 0 ? `0,${y(series[0].total)} 100,${y(series[0].total)}` : series.map((s, i) => `${x(i)},${y(s.total)}`).join(' ')
+  const at = hover ?? last
+  const shown = series[at]
+  return (
+    <Section title={t('signupsTitle')} text={t('signupsText')}>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
+        <span className="font-medium first-letter:uppercase">{f.dayOnly(shown.day)}</span>
+        <span className="text-muted-foreground">{t('signupsTip', { total: f.n(shown.total), n: f.n(shown.n) })}</span>
+      </p>
+      <div className="relative" onMouseLeave={() => setHover(null)}>
+        <span className="pointer-events-none absolute top-0 right-0 -translate-y-full pb-0.5 text-[11px] text-muted-foreground tabular-nums">{f.n(max)}</span>
+        <div className="relative h-36 border-b border-l border-border">
+          <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden="true">
+            <polygon points={`0,40 ${line} 100,40`} className="fill-honeydew/25" />
+            <polyline points={line} fill="none" className="stroke-honeydew-ink" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+          </svg>
+          {hover !== null && <div className="pointer-events-none absolute inset-y-0 border-l border-dashed border-foreground/40" style={{ left: `${x(at)}%` }} />}
+          <div className="absolute inset-0 flex" aria-hidden="true">
+            {series.map((s, i) => (
+              <div key={s.day} className="h-full flex-1" onMouseEnter={() => setHover(i)} />
+            ))}
+          </div>
+        </div>
+        <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+          <span>{f.day(`${series[0].day}T12:00:00`)}</span>
+          <span>{f.day(`${series[last].day}T12:00:00`)}</span>
+        </div>
+      </div>
+      <table className="sr-only">
+        <caption>{t('signupsTable')}</caption>
+        <thead>
+          <tr>
+            <th>{t('colDay')}</th>
+            <th>{t('colNew')}</th>
+            <th>{t('colTotal')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {series.map((s) => (
+            <tr key={s.day}>
+              <td>{s.day}</td>
+              <td>{s.n}</td>
+              <td>{s.total}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </Section>
+  )
+}
+
+/** Distinct profiles that opened Melon, per day. */
+function ActiveChart({ data }: { data: AdminOverview }) {
+  const { t } = useI18n()
+  const f = useFormat()
+  const series = data.activity.days
+  const [hover, setHover] = useState<number | null>(null)
+  const max = Math.max(1, ...series.map((s) => s.users))
+  const shown = series[hover ?? series.length - 1]
+  return (
+    <Section title={t('activeTitle')} text={t('activeText')}>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
+        <span className="font-medium first-letter:uppercase">{f.dayOnly(shown.day)}</span>
+        <span className="text-muted-foreground">{t('activeTip', { n: f.n(shown.users) })}</span>
+      </p>
+      <div className="relative" onMouseLeave={() => setHover(null)}>
+        <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-border" />
+        <span className="pointer-events-none absolute top-0 right-0 -translate-y-full pb-0.5 text-[11px] text-muted-foreground tabular-nums">{f.n(max)}</span>
+        <div className="flex h-28 items-end gap-0.5 border-b border-border" aria-hidden="true">
+          {series.map((s, i) => (
+            <div key={s.day} className="flex h-full min-w-0 flex-1 items-end" onMouseEnter={() => setHover(i)}>
+              <div className={cn('w-full rounded-t-[4px] bg-honeydew transition-opacity', hover !== null && hover !== i && 'opacity-50')} style={{ height: s.users ? `max(2px, ${(s.users / max) * 100}%)` : 0 }} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+          <span>{f.day(`${series[0].day}T12:00:00`)}</span>
+          <span>{f.day(`${series[series.length - 1].day}T12:00:00`)}</span>
+        </div>
+      </div>
+    </Section>
+  )
+}
+
+/** Weekday by hour: darker means Melon was opened more often. */
+function OpenedHeatmap({ data }: { data: AdminOverview }) {
+  const { t } = useI18n()
+  const f = useFormat()
+  const heat = data.activity.heat
+  const weekdays = t('weekdaysShort').split(',')
+  const [hover, setHover] = useState<[number, number] | null>(null)
+  const max = Math.max(1, ...heat.flat())
+  const hour = (h: number) => String(h).padStart(2, '0')
+  return (
+    <Section title={t('heatTitle')} text={t('heatText')}>
+      <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite">
+        {hover ? t('heatTip', { day: weekdays[hover[0]], hour: hour(hover[1]), n: f.n(heat[hover[0]][hover[1]]) }) : ' '}
+      </p>
+      <div className="grid gap-0.5" onMouseLeave={() => setHover(null)}>
+        {heat.map((row, d) => (
+          <div key={d} className="grid grid-cols-[1.5rem_repeat(24,minmax(0,1fr))] items-center gap-0.5">
+            <span className="text-[11px] text-muted-foreground">{weekdays[d]}</span>
+            {row.map((n, h) => (
+              <div
+                key={h}
+                role="img"
+                aria-label={t('heatTip', { day: weekdays[d], hour: hour(h), n })}
+                onMouseEnter={() => setHover([d, h])}
+                className="aspect-square rounded-[3px] bg-muted"
+                style={n ? { background: `color-mix(in oklab, var(--color-honeydew) ${Math.max(20, (n / max) * 100)}%, transparent)` } : undefined}
+              />
+            ))}
+          </div>
+        ))}
+        <div className="grid grid-cols-[1.5rem_repeat(24,minmax(0,1fr))] gap-0.5 text-[10px] text-muted-foreground">
+          <span />
+          {Array.from({ length: 24 }, (_, h) => (
+            <span key={h} className="text-center">
+              {h % 6 === 0 ? h : ''}
+            </span>
+          ))}
+        </div>
+      </div>
+    </Section>
+  )
+}
+
 function OverviewTab() {
   const { t } = useI18n()
   const f = useFormat()
@@ -173,6 +316,9 @@ function OverviewTab() {
         <Stat label={t('statPins')} value={f.n(s.withPin)} sub={t('statPinsSub', { n: f.n(s.lockedPins) })} />
         <Stat label={t('statConnections')} value={f.n(s.apiKeys + s.oauthApps + s.calendars)} sub={t('statConnectionsSub', { keys: f.n(s.apiKeys), apps: f.n(s.oauthApps), cal: f.n(s.calendars) })} />
       </div>
+      <SignupsChart data={q.data} />
+      <ActiveChart data={q.data} />
+      <OpenedHeatmap data={q.data} />
       <UsageChart data={q.data} />
       <Channels data={q.data} />
       <Section title={`${t('schoolsTitle')} (${f.n(s.schools)})`}>

@@ -104,6 +104,14 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   requests INTEGER NOT NULL DEFAULT 0, lessons INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (day, channel)
 );
+-- One row per profile per hour in which it opened Melon (written when a
+-- session's last_seen moves, so at most once an hour per device).
+CREATE TABLE IF NOT EXISTS activity (
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  hour INTEGER NOT NULL,
+  PRIMARY KEY (user_id, hour)
+);
+CREATE INDEX IF NOT EXISTS activity_hour ON activity (hour);
 CREATE TABLE IF NOT EXISTS admin_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
   admin TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT ''
@@ -224,6 +232,9 @@ func (s *Store) Session(ctx context.Context, tokenHash string, ttl time.Duration
 	}
 	if now()-lastSeen > 3600 && !imp.Valid {
 		_, _ = s.db.ExecContext(ctx, `UPDATE sessions SET last_seen = ?, expires_at = ? WHERE token_hash = ?`, now(), time.Now().Add(ttl).Unix(), tokenHash)
+	}
+	if !imp.Valid && now()-lastSeen > 3600 {
+		_, _ = s.db.ExecContext(ctx, `INSERT OR IGNORE INTO activity (user_id, hour) VALUES (?, ?)`, user, now()/3600*3600)
 	}
 	return user, imp.String, nil
 }

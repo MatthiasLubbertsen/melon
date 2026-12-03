@@ -192,7 +192,17 @@ func (s *Server) overview(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	signups, err := s.signupSeries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	activity, err := s.activitySeries(ctx)
+	if err != nil {
+		return nil, err
+	}
 	return map[string]any{
+		"signups":        signups,
+		"activity":       activity,
 		"stats":          stats,
 		"unreadFeedback": unreadFeedback,
 		"totals":         map[string]int64{"requests": requests, "lessons": lessons},
@@ -201,6 +211,68 @@ func (s *Server) overview(ctx context.Context) (map[string]any, error) {
 		"usage":          usage,
 		"schools":        schools,
 	}, nil
+}
+
+// signupSeries is new profiles per local day, from the first one to today.
+func (s *Server) signupSeries(ctx context.Context) ([]map[string]any, error) {
+	times, err := s.Store.SignupTimes(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	if len(times) == 0 {
+		return out, nil
+	}
+	perDay := map[string]int{}
+	for _, t := range times {
+		perDay[time.Unix(t, 0).In(s.Core.Loc).Format(time.DateOnly)]++
+	}
+	today := s.Core.Today().Format(time.DateOnly)
+	d := time.Unix(times[0], 0).In(s.Core.Loc)
+	d = time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, s.Core.Loc)
+	for ; d.Format(time.DateOnly) <= today; d = d.AddDate(0, 0, 1) {
+		day := d.Format(time.DateOnly)
+		out = append(out, map[string]any{"day": day, "count": perDay[day]})
+	}
+	return out, nil
+}
+
+// activitySeries answers when Melon is opened: distinct profiles per day for
+// the last 30 days, and how many opens fall on each weekday and hour over the
+// last 28 days (weekday 0 is Monday). Counting starts when this version first runs.
+func (s *Server) activitySeries(ctx context.Context) (map[string]any, error) {
+	since := time.Now().AddDate(0, 0, -35).Unix()
+	pairs, err := s.Store.ActivityPairsSince(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	loc := s.Core.Loc
+	today := s.Core.Today()
+	dayFrom := today.AddDate(0, 0, -29).Format(time.DateOnly)
+	weekFrom := time.Now().AddDate(0, 0, -28).Unix()
+	perDay := map[string]map[string]bool{}
+	var heat [7][24]int
+	for h, users := range pairs {
+		t := time.Unix(h, 0).In(loc)
+		day := t.Format(time.DateOnly)
+		if day >= dayFrom {
+			if perDay[day] == nil {
+				perDay[day] = map[string]bool{}
+			}
+			for _, u := range users {
+				perDay[day][u] = true
+			}
+		}
+		if h >= weekFrom {
+			heat[(int(t.Weekday())+6)%7][t.Hour()] += len(users)
+		}
+	}
+	days := []map[string]any{}
+	for d := today.AddDate(0, 0, -29); !d.After(today); d = d.AddDate(0, 0, 1) {
+		day := d.Format(time.DateOnly)
+		days = append(days, map[string]any{"day": day, "users": len(perDay[day])})
+	}
+	return map[string]any{"days": days, "heat": heat}, nil
 }
 
 // ---- profiles ----

@@ -102,6 +102,44 @@ func (s *Store) UsageTotal(ctx context.Context) (requests, lessons int64, err er
 	return
 }
 
+// SignupTimes lists when every profile was created, oldest first (unix seconds).
+func (s *Store) SignupTimes(ctx context.Context) ([]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT created_at FROM users ORDER BY created_at`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []int64{}
+	for rows.Next() {
+		var t int64
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ActivityPairsSince returns who opened Melon in which hour (unix seconds)
+// since the given time. The caller cuts hours into local days and weekdays.
+func (s *Store) ActivityPairsSince(ctx context.Context, since int64) (map[int64][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT hour, user_id FROM activity WHERE hour >= ?`, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]string{}
+	for rows.Next() {
+		var h int64
+		var u string
+		if err := rows.Scan(&h, &u); err != nil {
+			return nil, err
+		}
+		out[h] = append(out[h], u)
+	}
+	return out, rows.Err()
+}
+
 type School struct {
 	School   string `json:"school"`
 	Profiles int    `json:"profiles"`

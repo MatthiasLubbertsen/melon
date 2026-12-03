@@ -74,7 +74,7 @@ jobs:
         # available to this job.
         run: |
           chmod +x melon
-          MELON_DEMO=1 MELON_DATA_DIR="$RUNNER_TEMP/melon" MELON_ADDR=127.0.0.1:8080 ./melon &
+          MELON_DEMO=1 MELON_ADMINS=demo:100001 MELON_DATA_DIR="$RUNNER_TEMP/melon" MELON_ADDR=127.0.0.1:8080 ./melon &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
       - name: Take screenshots
         run: OUT=screenshots node web/scripts/screenshots.cjs

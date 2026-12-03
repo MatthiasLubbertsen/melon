@@ -195,6 +195,11 @@ async function main() {
   await page.goto(`${BASE}/docs`)
   await page.waitForLoadState('networkidle')
   await shot('12-api-docs-light')
+  // The admin dashboard: CI starts the demo server with the demo student as admin.
+  await page.goto(`${BASE}/admin`)
+  await page.getByText('Aanmeldingen', { exact: true }).waitFor()
+  await page.getByText('Wanneer wordt Melon geopend?').waitFor()
+  await shot('21-admin-overview-light')
   await context.close()
 
   await browser.close()
