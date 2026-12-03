@@ -69,6 +69,13 @@ async function main() {
     await page.locator('[data-status="changed"]:visible, [data-status="cancelled"]:visible').first().click()
     await page.locator('[data-slot="drawer-popup"]').waitFor()
     await shot(`03-lesson-${theme}`)
+    // The lesson's link, the same one the calendar feed has on every event.
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.locator('[data-slot="drawer-popup"]').getByRole('button', { name: 'Link naar deze les kopiëren' }).click()
+    const copied = await page.evaluate(() => navigator.clipboard.readText())
+    if (!/\/\?account=acc_\w+&day=\d{4}-\d{2}-\d{2}&lesson=\d+$/.test(copied)) throw new Error(`unexpected lesson link: ${copied}`)
+    await page.getByText('Link gekopieerd').waitFor()
+    await shot(`03-lesson-link-copied-${theme}`)
     await page.keyboard.press('Escape')
     await page.locator('[data-slot="drawer-popup"]').waitFor({ state: 'detached' })
 
@@ -90,7 +97,7 @@ async function main() {
     await box.press('Enter')
     await box.press('Enter')
     await box.pressSequentially('Inleveren via ')
-    await drawer.getByRole('button', { name: 'Link' }).click()
+    await drawer.getByRole('button', { name: 'Link', exact: true }).click()
     await box.pressSequentially('de ELO')
     await box.press('End')
     await box.press('ArrowLeft')
