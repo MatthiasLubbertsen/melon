@@ -177,7 +177,8 @@ export function Schedule() {
   }
 
   const isNow = (l: Lesson) => new Date(l.start).getTime() <= now && now < new Date(l.end).getTime()
-  const layout = useMemo(() => layoutWeek(byDay, days), [byDay, days])
+  const shortDays = useMemo(() => query.data?.data.shortDays ?? [], [query.data])
+  const layout = useMemo(() => layoutWeek(byDay, days, shortDays), [byDay, days, shortDays])
   // Subjects a detention can be linked to: the ones on this week's schedule.
   const weekSubjects = useMemo(() => {
     const seen = new Map<string, string>()
@@ -457,6 +458,11 @@ export function Schedule() {
             <div key={d} className={cn('flex min-w-0 items-baseline gap-1.5 rounded-lg px-2 py-1 text-sm font-medium', d === todayStr && 'bg-primary text-primary-foreground')}>
               <span className="first-letter:uppercase">{formatDay(d, locale, { weekday: 'short' })}</span>
               <span className={cn('truncate', d !== todayStr && 'text-muted-foreground')}>{formatDay(d, locale, { day: 'numeric', month: 'short' })}</span>
+              {shortDays.includes(d) && (
+                <span title={t('shortDay')} className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+                  {t('shortDayShort')}
+                </span>
+              )}
             </div>
           ))}
         </div>
@@ -523,7 +529,10 @@ export function Schedule() {
           </div>
         )}
 
-        <h1 className="px-1 text-sm font-medium first-letter:uppercase md:hidden">{formatDay(day, locale, { weekday: 'long', day: 'numeric', month: 'long' })}</h1>
+        <h1 className="px-1 text-sm font-medium first-letter:uppercase md:hidden">
+          {formatDay(day, locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+          {shortDays.includes(day) && <span className="ml-2 font-normal text-muted-foreground normal-case">· {t('shortDay')}</span>}
+        </h1>
 
         {/* One grid for the week on desktop: a column per day and a row per period, so the hours line up across days. */}
         {/* Each period row grows to its own tallest card, with a floor so ordinary rows look the same. 1fr rows would all grow to the week's single tallest card. */}

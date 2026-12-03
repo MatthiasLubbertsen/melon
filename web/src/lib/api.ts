@@ -76,6 +76,8 @@ export type Schedule = {
   from: string
   to: string
   lessons: Lesson[]
+  /** Days with shorter lessons than usual, such as when classes have meetings. */
+  shortDays: string[]
   summary: { lessons: number; changed: number; cancelled: number }
 }
 

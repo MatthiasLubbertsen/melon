@@ -275,6 +275,18 @@ func (d Demo) LiveSchedule(_ context.Context, _, token, kind, code, week string)
 			act.Start, act.End = at(p)
 			lessons = append(lessons, act)
 		}
+		if day == 1 {
+			// A day with class meetings: every lesson is five minutes shorter than
+			// the one before it, and Zermelo calls each of them moved to its usual time.
+			for i := range lessons {
+				p := *lessons[i].StartSlot
+				usual := time.Unix(lessons[i].Start, 0).In(d.Loc)
+				short := usual.Add(-time.Duration(5*(p-1)) * time.Minute)
+				lessons[i].Start, lessons[i].End = short.Unix(), short.Add(45*time.Minute).Unix()
+				lessons[i].TimeChanged = true
+				lessons[i].ChangeDescription = fmt.Sprintf("De les is verplaatst (komt van di %d:%02du).", usual.Hour(), usual.Minute())
+			}
+		}
 		for i := range lessons {
 			id++
 			lessons[i].ID = id
