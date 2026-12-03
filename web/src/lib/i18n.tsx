@@ -201,7 +201,7 @@ const nl = {
   // people
   searchPeople: 'Zoek een leerling of docent',
   noResults: 'Niemand gevonden',
-  lookupCode: 'Rooster opzoeken met een code (123456, abc)',
+  lookupCode: 'Zoek op naam of code (123456, abc)',
   lookupOpen: 'Rooster openen',
   viewing: 'Rooster van {name}',
   backToMine: 'Terug naar mijn rooster',
@@ -758,7 +758,7 @@ const en: typeof nl = {
   searchActionTab: 'New tab',
   searchPeople: 'Find a student or teacher',
   noResults: 'No one found',
-  lookupCode: 'Open a schedule by code (123456, abc)',
+  lookupCode: 'Search by name or code (123456, abc)',
   lookupOpen: 'Open schedule',
   viewing: 'Schedule of {name}',
   backToMine: 'Back to my schedule',

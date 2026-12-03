@@ -236,8 +236,12 @@ async function main() {
     await page.locator('[data-status]:visible').first().waitFor()
     await page.getByRole('button', { name: 'Wissel van account' }).click()
     await page.getByRole('menuitem', { name: /Noor Bakker/ }).click()
-    const field = page.getByLabel('Rooster opzoeken met een code (123456, abc)')
+    const field = page.getByLabel('Zoek op naam of code (123456, abc)')
     await field.waitFor()
+    // A name finds the person among the people who use Melon at the school.
+    await field.fill('van')
+    await page.getByRole('option').first().waitFor()
+    await shot(`16-teacher-name-lookup-${theme}`)
     await field.fill('123456')
     await shot(`16-teacher-code-lookup-${theme}`)
     await context.close()

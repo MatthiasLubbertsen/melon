@@ -567,19 +567,43 @@ func toPerson(u zermelo.User) Person {
 	return p
 }
 
-// People searches the people this account can see, by name or code.
+// People searches the people this account can see, by name or code. An
+// account whose token can list people searches Zermelo's own list. A staff
+// account whose token cannot searches the names other Melon users at the same
+// school gave for their own code; it only finds people who use Melon.
 func (s *Service) People(ctx context.Context, p Principal, accountID, query string, limit int) ([]Person, error) {
 	a, token, err := s.account(ctx, p, accountID)
 	if err != nil {
 		return nil, err
 	}
-	if !a.Wide {
+	var candidates []Person
+	switch {
+	case a.Wide:
+		users, err := s.directory(ctx, a, token)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range users {
+			if u.IsStudent || u.IsEmployee {
+				candidates = append(candidates, toPerson(u))
+			}
+		}
+	case a.Role == "employee":
+		known, err := s.Store.KnownPeople(ctx, a.School)
+		if err != nil {
+			return nil, err
+		}
+		for _, k := range known {
+			candidates = append(candidates, Person{Code: k.Code, Name: k.Name, Type: k.Kind})
+		}
+	default:
 		return nil, Errf(http.StatusForbidden, "forbidden", "This account can only see its own schedule.")
 	}
-	users, err := s.directory(ctx, a, token)
-	if err != nil {
-		return nil, err
-	}
+	return rankPeople(candidates, query, limit), nil
+}
+
+// rankPeople keeps the people who match every word of the query, best match first.
+func rankPeople(people []Person, query string, limit int) []Person {
 	if limit <= 0 || limit > 100 {
 		limit = 25
 	}
@@ -589,11 +613,7 @@ func (s *Service) People(ctx context.Context, p Principal, accountID, query stri
 		rank int
 	}
 	var hits []hit
-	for _, u := range users {
-		if !u.IsStudent && !u.IsEmployee {
-			continue
-		}
-		person := toPerson(u)
+	for _, person := range people {
 		hay := fold(person.Name)
 		code := strings.ToLower(person.Code)
 		rank, ok := 2, true
@@ -622,7 +642,7 @@ func (s *Service) People(ctx context.Context, p Principal, accountID, query stri
 	for i := 0; i < len(hits) && i < limit; i++ {
 		out = append(out, hits[i].p)
 	}
-	return out, nil
+	return out
 }
 
 // validCode accepts what Zermelo user codes look like (digits or letters, a

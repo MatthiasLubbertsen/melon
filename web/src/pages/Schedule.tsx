@@ -491,7 +491,7 @@ export function Schedule() {
 
       <main ref={mainRef} className={cn('grid gap-3 px-3 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6', picking && 'pb-28')} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onPointerDown={onPickDown} onPointerMove={onPickMove}>
         {account.canViewOthers && <PeopleSearch accountId={account.id} onPick={setPerson} />}
-        {!account.canViewOthers && account.role === 'employee' && <CodeLookup onPick={setPerson} />}
+        {!account.canViewOthers && account.role === 'employee' && <CodeLookup accountId={account.id} onPick={setPerson} />}
 
         {person && (
           <Banner
