@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Ban, ChevronDown, Clock, DoorOpen, FileText, GraduationCap, Hourglass, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
+import { ArrowRightLeft, Ban, ChevronDown, Clock, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,7 +42,7 @@ function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; h
       {lesson.type === 'detention' && (
         <Chip tone="cantaloupe">
           <Hourglass />
-          {t('detention')}
+          {lesson.label || t('detention')}
         </Chip>
       )}
       {lesson.status === 'cancelled' && (
@@ -132,6 +132,32 @@ export function LessonCard({ lesson, isNow, onOpen }: { lesson: Lesson; isNow: b
         {lesson.note && lesson.note !== lesson.title && <span className="truncate text-sm text-muted-foreground">{lesson.note}</span>}
       </span>
     </button>
+  )
+}
+
+/**
+ * An appointment that sits where a lesson was cancelled. The appointment is
+ * what you go to, so it is the card; the cancelled lesson is one tap away
+ * behind the red i.
+ */
+export function ReplacedCard({ appointment, cancelled, isNow, onOpen }: { appointment: Lesson; cancelled: Lesson; isNow: boolean; onOpen: (l: Lesson) => void }) {
+  const { t } = useI18n()
+  const info = t('replacedInfo', { title: cancelled.title })
+  return (
+    <div className="relative md:h-full">
+      <LessonCard lesson={appointment} isNow={isNow} onOpen={() => onOpen(appointment)} />
+      <button
+        type="button"
+        onClick={() => onOpen(cancelled)}
+        aria-label={info}
+        title={info}
+        data-lesson={cancelled.id}
+        data-status="cancelled"
+        className="absolute top-1.5 right-1.5 grid size-7 place-items-center rounded-full bg-watermelon-tint text-watermelon-ink transition-colors hover:bg-watermelon/30 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <Info aria-hidden="true" className="size-4" />
+      </button>
+    </div>
   )
 }
 
@@ -243,7 +269,7 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
                 <span className="truncate text-[0.95rem] leading-snug font-medium">{hyphenate(d.title, lang)}</span>
               </span>
               <span className="truncate text-xs text-cantaloupe-ink">
-                {[d.title !== t('detention') && t('detention'), d.locations.join(', '), !sameTime && `${formatTime(d.start, locale)} – ${formatTime(d.end, locale)}`].filter(Boolean).join(' · ')}
+                {[d.title !== (d.label || t('detention')) && (d.label || t('detention')), d.locations.join(', '), !sameTime && `${formatTime(d.start, locale)} – ${formatTime(d.end, locale)}`].filter(Boolean).join(' · ')}
               </span>
             </button>
           )

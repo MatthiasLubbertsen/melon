@@ -26,15 +26,17 @@ type Detention struct {
 	PeriodFrom int
 	PeriodTo   int
 	// Subject is a Zermelo subject code it belongs to, or empty.
-	Subject   string
-	Title     string
-	Location  string
+	Subject  string
+	Title    string
+	Location string
+	// Label says what kind of appointment it is (Nakomen, SO, ...); empty on older rows.
+	Label     string
 	CreatedAt int64
 }
 
 // Detentions lists an account's detentions from one date through another, inclusive.
 func (s *Store) Detentions(ctx context.Context, accountID, from, to string) ([]Detention, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, account_id, date, start, end, period_from, period_to, subject, title, location, created_at
+	rows, err := s.db.QueryContext(ctx, `SELECT id, account_id, date, start, end, period_from, period_to, subject, title, location, label, created_at
 		FROM detentions WHERE account_id = ? AND date >= ? AND date <= ? ORDER BY date, start`, accountID, from, to)
 	if err != nil {
 		return nil, err
@@ -43,7 +45,7 @@ func (s *Store) Detentions(ctx context.Context, accountID, from, to string) ([]D
 	out := []Detention{}
 	for rows.Next() {
 		var d Detention
-		if err := rows.Scan(&d.ID, &d.AccountID, &d.Date, &d.Start, &d.End, &d.PeriodFrom, &d.PeriodTo, &d.Subject, &d.Title, &d.Location, &d.CreatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.AccountID, &d.Date, &d.Start, &d.End, &d.PeriodFrom, &d.PeriodTo, &d.Subject, &d.Title, &d.Location, &d.Label, &d.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -52,8 +54,8 @@ func (s *Store) Detentions(ctx context.Context, accountID, from, to string) ([]D
 }
 
 func (s *Store) AddDetention(ctx context.Context, d Detention) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO detentions (id, account_id, date, start, end, period_from, period_to, subject, title, location, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID, d.AccountID, d.Date, d.Start, d.End, d.PeriodFrom, d.PeriodTo, d.Subject, d.Title, d.Location, now())
+	_, err := s.db.ExecContext(ctx, `INSERT INTO detentions (id, account_id, date, start, end, period_from, period_to, subject, title, location, label, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, d.ID, d.AccountID, d.Date, d.Start, d.End, d.PeriodFrom, d.PeriodTo, d.Subject, d.Title, d.Location, d.Label, now())
 	return err
 }
 
@@ -63,6 +65,6 @@ func (s *Store) DeleteDetention(ctx context.Context, accountID, id string) error
 
 // UpdateDetention changes everything about a detention but its id, account and creation time.
 func (s *Store) UpdateDetention(ctx context.Context, d Detention) error {
-	return affected(s.db.ExecContext(ctx, `UPDATE detentions SET date = ?, start = ?, end = ?, period_from = ?, period_to = ?, subject = ?, title = ?, location = ?
-		WHERE account_id = ? AND id = ?`, d.Date, d.Start, d.End, d.PeriodFrom, d.PeriodTo, d.Subject, d.Title, d.Location, d.AccountID, d.ID))
+	return affected(s.db.ExecContext(ctx, `UPDATE detentions SET date = ?, start = ?, end = ?, period_from = ?, period_to = ?, subject = ?, title = ?, location = ?, label = ?
+		WHERE account_id = ? AND id = ?`, d.Date, d.Start, d.End, d.PeriodFrom, d.PeriodTo, d.Subject, d.Title, d.Location, d.Label, d.AccountID, d.ID))
 }

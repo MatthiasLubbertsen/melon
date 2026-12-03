@@ -156,12 +156,14 @@ type Lesson struct {
 	Previous map[string]string `json:"previous"`
 	// ChangeRest is the part of ChangeNote that Previous does not already say.
 	// Empty when the chips with their old values tell the whole story.
-	ChangeRest string     `json:"changeRest"`
-	Note       string     `json:"note"`
-	Online     bool       `json:"online"`
-	OnlineURL  string     `json:"onlineUrl,omitempty"`
-	Optional   bool       `json:"optional"`
-	UpdatedAt  *time.Time `json:"updatedAt"`
+	ChangeRest string `json:"changeRest"`
+	Note       string `json:"note"`
+	// Label is the kind of appointment, on type "detention" only (Nakomen, SO, ...).
+	Label     string     `json:"label,omitempty"`
+	Online    bool       `json:"online"`
+	OnlineURL string     `json:"onlineUrl,omitempty"`
+	Optional  bool       `json:"optional"`
+	UpdatedAt *time.Time `json:"updatedAt"`
 	// Homework is what the account wrote on this lesson. Always empty when
 	// looking at someone else's schedule.
 	Homework []Homework `json:"homework"`

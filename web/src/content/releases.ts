@@ -17,6 +17,13 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    id: 'appointments-with-label',
+    date: '2026-12-03',
+    icon: CalendarClock,
+    nl: 'Met de plus voeg je nu een eigen afspraak toe met een label, zoals SO, herkansing of nakomen.',
+    en: 'The plus button now adds your own appointment with a label, like quiz, resit or detention.',
+  },
+  {
     id: 'homework-overdue-and-done',
     date: '2026-11-30',
     icon: ClockAlert,

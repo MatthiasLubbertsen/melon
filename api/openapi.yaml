@@ -616,6 +616,7 @@ paths:
                 subject: { type: string, maxLength: 32, description: A subject code it is for, e.g. `wi`., examples: ["wi"] }
                 title: { type: string, maxLength: 80, description: A note, or the title when no subject is given. }
                 location: { type: string, maxLength: 40, examples: ["112"] }
+                label: { type: string, maxLength: 20, description: "What kind of appointment it is, such as Nakomen, SO or Herkansing. Shown on the lesson as a label.", examples: ["SO"] }
       responses:
         "201":
           description: Added.
@@ -787,6 +788,7 @@ components:
         subject: { type: string }
         title: { type: string }
         location: { type: string }
+        label: { type: string, description: "What kind of appointment it is, such as Nakomen or SO. Empty means Nakomen." }
     Lesson:
       type: object
       required: [id, instance, date, start, end, period, type, title, subjects, teachers, locations, groups, status, changes, changeNote, previous, changeRest, note, online, optional, updatedAt, homework, weekPlan]

@@ -62,6 +62,8 @@ export type Lesson = {
   /** The part of changeNote that the chips with their old values do not say. */
   changeRest: string
   note: string
+  /** What kind of appointment a detention is (Nakomen, SO, ...). */
+  label?: string
   online: boolean
   onlineUrl?: string
   optional: boolean
@@ -80,7 +82,7 @@ export type Schedule = {
 }
 
 /** An hour the account added itself, such as detention. Times are school-local "15:30". */
-export type Detention = { id: string; date: string; start: string; end: string; period: { from: number; to: number } | null; subject: string; title: string; location: string }
+export type Detention = { id: string; date: string; start: string; end: string; period: { from: number; to: number } | null; subject: string; title: string; location: string; label: string }
 export type DetentionInput = Omit<Detention, 'id'>
 
 export type Announcement = { id: string; title: string; text: string; start: string; end: string }

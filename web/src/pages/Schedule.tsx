@@ -9,7 +9,7 @@ import { Banner } from '@/components/bits'
 import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
-import { LessonCard, LessonDrawer, LessonGroup, SplitCard } from '@/components/Lesson'
+import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard } from '@/components/Lesson'
 import { detentionSlots, isDetention, layoutWeek, lineOf, spanOf } from '@/lib/layoutWeek'
 import { LinkDialog } from '@/components/LinkForm'
 import { Logo } from '@/components/Logo'
@@ -570,7 +570,10 @@ export function Schedule() {
                             </div>
                           ) : (
                             <div style={at(lineOf(layout, c.from), spanOf(c.from, c.to))} {...pickable(d, c.from, c.to)} className={cn(place, pickable(d, c.from, c.to).className, 'grid gap-2', c.groups.length + c.detentions.length > 1 && !(c.groups.length === 1 && c.groups[0].length === 1) && 'content-start')}>
-                              {c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 ? (
+                              {c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 && c.groups[0][0].status === 'cancelled' ? (
+                                // The lesson is cancelled and an appointment took its place: show the appointment, with the lesson behind an i.
+                                c.detentions.map((d) => <ReplacedCard key={d.id} appointment={d} cancelled={c.groups[0][0]} isNow={isNow(d)} onOpen={setOpenLesson} />)
+                              ) : c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 ? (
                                 // One lesson with a detention on top of it: split the card, keep the period and time.
                                 <SplitCard lesson={c.groups[0][0]} detentions={c.detentions} isNow={isNow(c.groups[0][0])} onOpen={setOpenLesson} />
                               ) : (

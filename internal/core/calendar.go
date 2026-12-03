@@ -95,8 +95,12 @@ func (s *Service) CalendarFeed(ctx context.Context, token, lang, base string) (s
 		case "changed":
 			summary = word("Gewijzigd: ", "Changed: ") + summary
 		}
-		if l.Type == "detention" && l.Title != word("Nakomen", "Detention") {
-			summary = word("Nakomen: ", "Detention: ") + summary
+		if l.Type == "detention" && l.Title != l.Label && l.Title != word("Nakomen", "Detention") {
+			kind := l.Label
+			if kind == "" {
+				kind = word("Nakomen", "Detention")
+			}
+			summary = kind + ": " + summary
 		}
 		if l.ChangeNote != "" {
 			desc = append(desc, l.ChangeNote)
