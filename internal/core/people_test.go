@@ -10,10 +10,10 @@ func TestRankPeople(t *testing.T) {
 	}
 	for query, want := range map[string][]string{
 		"bram de": {"20002"},
-		"bra":          {"20002", "20003"},
-		"20002":        {"20002"},
-		"dh":           {"dh"},
-		"zzz":          {},
+		"bra":     {"20002", "20003"},
+		"20002":   {"20002"},
+		"dh":      {"dh"},
+		"zzz":     {},
 	} {
 		var got []string
 		for _, p := range rankPeople(people, query, 10) {
