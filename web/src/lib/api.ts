@@ -116,6 +116,8 @@ export type AdminStats = {
   lockedPins: number
   accounts: number
   students: number
+  staffProfiles: number
+  parentProfiles: number
   staff: number
   parents: number
   schools: number

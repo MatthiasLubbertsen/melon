@@ -20,7 +20,7 @@ async function main() {
   // After the schedule loads, a profile without a PIN is asked to choose one.
   // Flows that are about something else wave it off with "Later" as soon as
   // it shows (see session()).
-  const pinPrompt = (page) => page.getByRole('dialog', { name: /Kies een pincode|Choose a PIN/ })
+  const pinPrompt = (page) => page.getByRole('dialog', { name: /Maak een pincode|Create a PIN/ })
 
   async function session({ viewport, theme, lang = 'nl', keepPinPrompt = false }) {
     const context = await browser.newContext({ viewport, deviceScaleFactor: SCALE, colorScheme: theme, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', hasTouch: viewport.width < 600 })
@@ -29,7 +29,7 @@ async function main() {
       await context.addInitScript(() => {
         new MutationObserver(() => {
           for (const d of document.querySelectorAll('[role="dialog"]:not([data-closed])')) {
-            if (!/Kies een pincode|Choose a PIN/.test(d.querySelector('h2')?.textContent ?? '')) continue
+            if (!/Maak een pincode|Create a PIN/.test(d.querySelector('h2')?.textContent ?? '')) continue
             for (const b of d.querySelectorAll('button')) if (b.textContent === 'Later') b.click()
           }
         }).observe(document, { childList: true, subtree: true })
@@ -69,6 +69,13 @@ async function main() {
     await page.locator('[data-status="changed"]:visible, [data-status="cancelled"]:visible').first().click()
     await page.locator('[data-slot="drawer-popup"]').waitFor()
     await shot(`03-lesson-${theme}`)
+    // The lesson's link, the same one the calendar feed has on every event.
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+    await page.locator('[data-slot="drawer-popup"]').getByRole('button', { name: 'Link naar deze les kopiëren' }).click()
+    const copied = await page.evaluate(() => navigator.clipboard.readText())
+    if (!/\/\?account=acc_\w+&day=\d{4}-\d{2}-\d{2}&lesson=\d+$/.test(copied)) throw new Error(`unexpected lesson link: ${copied}`)
+    await page.getByText('Link gekopieerd').waitFor()
+    await shot(`03-lesson-link-copied-${theme}`)
     await page.keyboard.press('Escape')
     await page.locator('[data-slot="drawer-popup"]').waitFor({ state: 'detached' })
 
@@ -90,7 +97,7 @@ async function main() {
     await box.press('Enter')
     await box.press('Enter')
     await box.pressSequentially('Inleveren via ')
-    await drawer.getByRole('button', { name: 'Link' }).click()
+    await drawer.getByRole('button', { name: 'Link', exact: true }).click()
     await box.pressSequentially('de ELO')
     await box.press('End')
     await box.press('ArrowLeft')
@@ -229,9 +236,9 @@ async function main() {
     await page.locator('[data-status]:visible').first().waitFor()
     await page.getByRole('button', { name: 'Wissel van account' }).click()
     await page.getByRole('menuitem', { name: /Noor Bakker/ }).click()
-    const field = page.getByLabel('Rooster opzoeken met een code (16528, dh)')
+    const field = page.getByLabel('Rooster opzoeken met een code (123456, abc)')
     await field.waitFor()
-    await field.fill('16528')
+    await field.fill('123456')
     await shot(`16-teacher-code-lookup-${theme}`)
     await context.close()
   }
@@ -415,6 +422,15 @@ async function main() {
   await page.getByRole('button', { name: 'Bekijk de demo' }).click()
   await page.locator('[data-status]:visible').first().waitFor()
   await shot('11-week-desktop-light')
+  // The arrow keys move between weeks.
+  const weekLabel = page.locator('header span.tabular-nums', { hasText: /^Week \d+$/ })
+  const week = Number((await weekLabel.innerText()).replace('Week ', ''))
+  await page.keyboard.press('ArrowRight')
+  await page.getByText(`Week ${week + 1}`, { exact: true }).waitFor()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await page.getByText(`Week ${week - 1}`, { exact: true }).waitFor()
+  await shot('12-week-arrow-keys-desktop-light')
   await page.goto(`${BASE}/docs`)
   await page.waitForLoadState('networkidle')
   await shot('12-api-docs-light')
@@ -460,6 +476,9 @@ async function main() {
     await page.getByRole('button', { name: 'Koppelen' }).click()
     await page.locator('[data-status]:visible').first().waitFor()
     await page.goto(`${BASE}/admin`)
+    // The numbers at the top: how many people are teachers.
+    await page.getByText('Docenten', { exact: true }).waitFor()
+    await shot('26-admin-overview-light')
     const planner = page.getByText('Huiswerk en nakomen', { exact: true })
     await planner.waitFor()
     await planner.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))

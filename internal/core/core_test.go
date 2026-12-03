@@ -103,3 +103,23 @@ func TestNameTeachers(t *testing.T) {
 		t.Errorf("teacher change: %q", got)
 	}
 }
+
+func TestTestsAreNotActivities(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/Amsterdam")
+	for _, c := range []struct {
+		name     string
+		subjects []string
+		note     string
+		want     string
+	}{
+		{"toets by code", []string{"ttswi"}, "", "exam"},
+		{"toets by name", []string{"Toets Engels"}, "", "exam"},
+		{"plain activity", []string{"Act"}, "GASTSPREKER", "activity"},
+		{"mentor day", nil, "Activiteit: V3 PROFIELDAG", "activity"},
+	} {
+		l := toLesson(zermelo.Appointment{ID: 1, Type: "activity", Subjects: c.subjects, SchedulerRemark: c.note}, loc, "nl", nil, nil, nil)
+		if l.Type != c.want {
+			t.Errorf("%s: type = %q, want %q", c.name, l.Type, c.want)
+		}
+	}
+}
