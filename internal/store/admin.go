@@ -21,16 +21,20 @@ type Stats struct {
 	Students      int `json:"students"`
 	Staff         int `json:"staff"`
 	Parents       int `json:"parents"`
-	Schools       int `json:"schools"`
-	Active1d      int `json:"active1d"`
-	Active7d      int `json:"active7d"`
-	Active30d     int `json:"active30d"`
-	Sessions      int `json:"sessions"`
-	APIKeys       int `json:"apiKeys"`
-	OAuthApps     int `json:"oauthApps"`
-	Calendars     int `json:"calendars"`
-	SubjectNames  int `json:"subjectNames"`
-	TeacherNames  int `json:"teacherNames"`
+	// StaffProfiles and ParentProfiles count people (profiles) with at least
+	// one staff or parent account; Staff and Parents count the accounts.
+	StaffProfiles  int `json:"staffProfiles"`
+	ParentProfiles int `json:"parentProfiles"`
+	Schools        int `json:"schools"`
+	Active1d       int `json:"active1d"`
+	Active7d       int `json:"active7d"`
+	Active30d      int `json:"active30d"`
+	Sessions       int `json:"sessions"`
+	APIKeys        int `json:"apiKeys"`
+	OAuthApps      int `json:"oauthApps"`
+	Calendars      int `json:"calendars"`
+	SubjectNames   int `json:"subjectNames"`
+	TeacherNames   int `json:"teacherNames"`
 }
 
 func (s *Store) Stats(ctx context.Context) (Stats, error) {
@@ -47,6 +51,8 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 		(SELECT COUNT(*) FROM accounts WHERE role = 'student'),
 		(SELECT COUNT(*) FROM accounts WHERE role = 'employee'),
 		(SELECT COUNT(*) FROM accounts WHERE role = 'parent'),
+		(SELECT COUNT(DISTINCT user_id) FROM accounts WHERE role = 'employee'),
+		(SELECT COUNT(DISTINCT user_id) FROM accounts WHERE role = 'parent'),
 		(SELECT COUNT(DISTINCT school) FROM accounts),
 		(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen > ? AND impersonator IS NULL),
 		(SELECT COUNT(DISTINCT user_id) FROM sessions WHERE last_seen > ? AND impersonator IS NULL),
@@ -58,7 +64,7 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 		(SELECT COUNT(*) FROM subject_overrides),
 		(SELECT COUNT(*) FROM teacher_names)`,
 		n-7*86400, n, n-86400, n-7*86400, n-30*86400, n, n).Scan(
-		&st.Profiles, &st.ProfilesNew7d, &st.WithPIN, &st.LockedPINs, &st.Accounts, &st.Students, &st.Staff, &st.Parents, &st.Schools,
+		&st.Profiles, &st.ProfilesNew7d, &st.WithPIN, &st.LockedPINs, &st.Accounts, &st.Students, &st.Staff, &st.Parents, &st.StaffProfiles, &st.ParentProfiles, &st.Schools,
 		&st.Active1d, &st.Active7d, &st.Active30d, &st.Sessions, &st.APIKeys, &st.OAuthApps, &st.Calendars, &st.SubjectNames, &st.TeacherNames)
 	return st, err
 }

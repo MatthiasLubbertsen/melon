@@ -469,6 +469,9 @@ async function main() {
     await page.getByRole('button', { name: 'Koppelen' }).click()
     await page.locator('[data-status]:visible').first().waitFor()
     await page.goto(`${BASE}/admin`)
+    // The numbers at the top: how many people are teachers.
+    await page.getByText('Docenten', { exact: true }).waitFor()
+    await shot('26-admin-overview-light')
     const planner = page.getByText('Huiswerk en nakomen', { exact: true })
     await planner.waitFor()
     await planner.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
