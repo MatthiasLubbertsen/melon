@@ -244,6 +244,12 @@ async function main() {
     await shot(`16-teacher-name-lookup-${theme}`)
     await field.fill('123456')
     await shot(`16-teacher-code-lookup-${theme}`)
+    // Teachers add students themselves by pasting a list.
+    await page.getByRole('button', { name: 'Namen toevoegen' }).click()
+    await page.getByLabel('Lijst').fill('Anna Jansen <20001@school.nl>, Dana Smit <20005@school.nl>')
+    await shot(`16-teacher-import-people-${theme}`)
+    await page.getByRole('button', { name: 'Toevoegen', exact: true }).click()
+    await page.getByText('2 toegevoegd').waitFor()
     await context.close()
   }
 

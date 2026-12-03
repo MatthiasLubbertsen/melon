@@ -18,6 +18,8 @@ export type Account = {
   parentName?: string
 }
 
+export type ImportResult = { added: number; known: number; skipped: number }
+
 export type Person = { code: string; name: string; type: 'student' | 'employee' }
 
 export type Homework = {
@@ -293,6 +295,8 @@ export const api = {
   resetSubject: (account: string, code: string) =>
     data(request<void>('DELETE', `/api/v1/accounts/${account}/subjects/${encodeURIComponent(code)}`)),
 
+  importPeople: (account: string, text: string) =>
+    data(request<ImportResult>('POST', `/api/v1/accounts/${account}/people/import`, { text })),
   teachers: (account: string) => data(request<TeacherEntry[]>('GET', `/api/v1/accounts/${account}/teachers`)),
   setTeacher: (account: string, code: string, name: string) =>
     data(request<TeacherEntry>('PUT', `/api/v1/accounts/${account}/teachers/${encodeURIComponent(code)}`, { name })),
@@ -355,6 +359,7 @@ export const api = {
     subjects: () => data(request<AdminSubject[]>('GET', '/api/app/admin/subjects')),
     setSubject: (code: string, nl: string, en: string) => data(request<unknown>('PUT', `/api/app/admin/subjects/${encodeURIComponent(code)}`, { nl, en })),
     resetSubject: (code: string) => data(request<void>('DELETE', `/api/app/admin/subjects/${encodeURIComponent(code)}`)),
+    importPeople: (school: string, text: string) => data(request<ImportResult>('POST', '/api/app/admin/people/import', { school, text })),
     teachers: (school: string) => data(request<{ code: string; name: string }[]>('GET', `/api/app/admin/teachers${qs({ school })}`)),
     setTeacher: (school: string, code: string, name: string) =>
       data(request<unknown>('PUT', `/api/app/admin/teachers/${encodeURIComponent(school)}/${encodeURIComponent(code)}`, { name })),

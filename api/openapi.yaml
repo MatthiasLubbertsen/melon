@@ -334,6 +334,47 @@ paths:
         "204": { description: Reset. }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /accounts/{account}/people/import:
+    parameters:
+      - $ref: "#/components/parameters/account"
+    post:
+      tags: [People]
+      operationId: importPeople
+      summary: Add people to the school's names
+      description: |
+        For staff accounts. Adds the people in a pasted list to the names Melon
+        keeps for the school, so they can be found by name with *Search people*.
+        Entries look like `Name <12345@school.nl>`, separated by commas,
+        semicolons or new lines. The part before the `@` is the code. Names that
+        are already known are left as they were. At most 5000 people per list.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, examples: ["Anna Jansen <20001@school.nl>, Dana Smit <20005@school.nl>"] }
+      responses:
+        "200":
+          description: What the list did.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [added, known, skipped]
+                    properties:
+                      added: { type: integer, description: New to the list. }
+                      known: { type: integer, description: Already there, left as they were. }
+                      skipped: { type: integer, description: Entries that could not be read. }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /accounts/{account}/teachers:
     parameters:
       - $ref: "#/components/parameters/account"

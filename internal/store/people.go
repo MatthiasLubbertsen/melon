@@ -55,3 +55,23 @@ func (s *Store) KnownPeople(ctx context.Context, school string) ([]KnownPerson, 
 	}
 	return out, rows.Err()
 }
+
+// ImportPeople adds people to a school's names without changing anyone who is
+// already there, and says how many were new.
+func (s *Store) ImportPeople(ctx context.Context, school string, people []KnownPerson) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	added := 0
+	for _, k := range people {
+		res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO known_people (school, code, name, kind) VALUES (?, ?, ?, ?)`, school, k.Code, k.Name, k.Kind)
+		if err != nil {
+			return 0, err
+		}
+		n, _ := res.RowsAffected()
+		added += int(n)
+	}
+	return added, tx.Commit()
+}
