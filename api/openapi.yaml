@@ -51,6 +51,8 @@ tags:
     description: Readable names for Zermelo's subject codes.
   - name: Teachers
     description: Names for Zermelo's teacher codes.
+  - name: Groups
+    description: Names for Zermelo's group codes (classes and clusters).
   - name: Homework
     description: Homework written on lessons, kept in Melon, which follows a lesson when Zermelo moves it, and week plan links per subject.
   - name: Detentions
@@ -444,6 +446,75 @@ paths:
         "204": { description: Removed. }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /accounts/{account}/groups:
+    parameters:
+      - $ref: "#/components/parameters/account"
+    get:
+      tags: [Groups]
+      operationId: listGroups
+      summary: List class names
+      description: |
+        The names this account gave group codes. Lessons show these names in
+        `groups` and keep Zermelo's codes in `groupCodes`; a group without a
+        name shows its code in both.
+      responses:
+        "200":
+          description: The account's group names.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/GroupEntry" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /accounts/{account}/groups/{code}:
+    parameters:
+      - $ref: "#/components/parameters/account"
+      - name: code
+        in: path
+        required: true
+        description: Zermelo group code, e.g. `a3.en2.2627`. Case-insensitive.
+        schema: { type: string, maxLength: 64 }
+    put:
+      tags: [Groups]
+      operationId: nameGroup
+      summary: Name a class
+      description: Sets this account's own name for a group code. Only affects Melon; nothing is written to Zermelo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 40, examples: ["TA3B"] }
+      responses:
+        "200":
+          description: The new name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: "#/components/schemas/GroupEntry" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Groups]
+      operationId: resetGroup
+      summary: Remove a class name
+      description: Removes this account's own name for the code, so the lesson shows Zermelo's code again.
+      responses:
+        "204": { description: Removed. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /accounts/{account}/homework:
     parameters:
       - $ref: "#/components/parameters/account"
@@ -780,6 +851,12 @@ components:
       properties:
         code: { type: string, examples: ["dkr"] }
         name: { type: string, description: The name to show. Equals `code` when Melon has no name for it., examples: ["Mevrouw Dekker"] }
+    GroupEntry:
+      type: object
+      required: [code, name]
+      properties:
+        code: { type: string, examples: ["a3.en2.2627"] }
+        name: { type: string, examples: ["TA3B"] }
     TeacherEntry:
       allOf:
         - $ref: "#/components/schemas/Teacher"
@@ -835,7 +912,7 @@ components:
         label: { type: string, description: "What kind of appointment it is, such as Nakomen or SO. Empty means Nakomen." }
     Lesson:
       type: object
-      required: [id, instance, date, start, end, period, type, title, subjects, teachers, locations, groups, status, changes, changeNote, previous, changeRest, note, online, optional, updatedAt, homework, weekPlan]
+      required: [id, instance, date, start, end, period, type, title, subjects, teachers, locations, groups, groupCodes, status, changes, changeNote, previous, changeRest, note, online, optional, updatedAt, homework, weekPlan]
       properties:
         id: { type: string }
         instance: { type: string, description: "Stays the same when Zermelo moves or changes the lesson, while `id` does not." }
@@ -862,7 +939,14 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Teacher" }
         locations: { type: array, items: { type: string } }
-        groups: { type: array, items: { type: string } }
+        groups:
+          type: array
+          description: The lesson's groups (classes or clusters), by the name the account gave them, else Zermelo's code.
+          items: { type: string }
+        groupCodes:
+          type: array
+          description: Zermelo's codes for `groups`, in the same order.
+          items: { type: string }
         status: { type: string, enum: [scheduled, changed, cancelled] }
         changes:
           type: array

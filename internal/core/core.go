@@ -120,6 +120,12 @@ type Teacher struct {
 	Name string `json:"name"`
 }
 
+// GroupEntry is a name the account gave a group (a class or cluster).
+type GroupEntry struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
 type TeacherEntry struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
@@ -137,20 +143,23 @@ type Lesson struct {
 	ID string `json:"id"`
 	// Instance stays the same when Zermelo moves or changes the lesson, while
 	// ID does not. Homework hangs on it.
-	Instance   string    `json:"instance"`
-	Date       string    `json:"date"`
-	Start      time.Time `json:"start"`
-	End        time.Time `json:"end"`
-	Period     *Period   `json:"period"`
-	Type       string    `json:"type"`
-	Title      string    `json:"title"`
-	Subjects   []Subject `json:"subjects"`
-	Teachers   []Teacher `json:"teachers"`
-	Locations  []string  `json:"locations"`
-	Groups     []string  `json:"groups"`
-	Status     string    `json:"status"`  // scheduled | changed | cancelled
-	Changes    []string  `json:"changes"` // teacher | location | group | time
-	ChangeNote string    `json:"changeNote"`
+	Instance  string    `json:"instance"`
+	Date      string    `json:"date"`
+	Start     time.Time `json:"start"`
+	End       time.Time `json:"end"`
+	Period    *Period   `json:"period"`
+	Type      string    `json:"type"`
+	Title     string    `json:"title"`
+	Subjects  []Subject `json:"subjects"`
+	Teachers  []Teacher `json:"teachers"`
+	Locations []string  `json:"locations"`
+	// Groups are the classes or clusters, by the name the account gave them
+	// or else as Zermelo codes them. GroupCodes holds the codes, in the same order.
+	Groups     []string `json:"groups"`
+	GroupCodes []string `json:"groupCodes"`
+	Status     string   `json:"status"`  // scheduled | changed | cancelled
+	Changes    []string `json:"changes"` // teacher | location | group | time
+	ChangeNote string   `json:"changeNote"`
 	// Previous holds what a changed lesson was before, per entry in Changes
 	// ("location": "112"), read from ChangeNote. Not every change has one.
 	Previous map[string]string `json:"previous"`
@@ -753,6 +762,10 @@ func (s *Service) Schedule(ctx context.Context, p Principal, accountID string, q
 	if err != nil {
 		return Schedule{}, err
 	}
+	groups, err := s.Store.GroupNames(ctx, a.ID)
+	if err != nil {
+		return Schedule{}, err
+	}
 
 	// One upstream request per ISO week, in parallel.
 	var weeks []string
@@ -806,7 +819,7 @@ func (s *Service) Schedule(ctx context.Context, p Principal, accountID string, q
 			if start.Before(q.From) || !start.Before(end) {
 				continue
 			}
-			out.Lessons = append(out.Lessons, toLesson(ap, s.Loc, q.Lang, overrides, global, teachers))
+			out.Lessons = append(out.Lessons, toLesson(ap, s.Loc, q.Lang, overrides, global, teachers, groups))
 		}
 	}
 	out.ShortDays = normalizeShortDays(out.Lessons)
@@ -843,7 +856,7 @@ func (s *Service) Schedule(ctx context.Context, p Principal, accountID string, q
 	return out, nil
 }
 
-func toLesson(ap zermelo.Appointment, loc *time.Location, lang string, overrides map[string]string, global map[string]subjects.Name, teachers map[string]string) Lesson {
+func toLesson(ap zermelo.Appointment, loc *time.Location, lang string, overrides map[string]string, global map[string]subjects.Name, teachers, groups map[string]string) Lesson {
 	start := time.Unix(ap.Start, 0).In(loc)
 	l := Lesson{
 		ID:         fmt.Sprint(ap.ID),
@@ -856,7 +869,8 @@ func toLesson(ap zermelo.Appointment, loc *time.Location, lang string, overrides
 		Subjects:   []Subject{},
 		Teachers:   []Teacher{},
 		Locations:  dedupe(ap.Locations),
-		Groups:     dedupe(ap.Groups),
+		Groups:     []string{},
+		GroupCodes: dedupe(ap.Groups),
 		Status:     "scheduled",
 		Changes:    []string{},
 		ChangeNote: strings.TrimSpace(ap.ChangeDescription),
@@ -876,6 +890,13 @@ func toLesson(ap zermelo.Appointment, loc *time.Location, lang string, overrides
 		if ap.EndSlot != nil {
 			l.Period.To = *ap.EndSlot
 		}
+	}
+	for _, code := range l.GroupCodes {
+		name := groups[strings.ToLower(code)]
+		if name == "" {
+			name = code
+		}
+		l.Groups = append(l.Groups, name)
 	}
 	for _, code := range dedupe(ap.Teachers) {
 		name := teachers[strings.ToLower(code)]
@@ -1122,6 +1143,48 @@ func (s *Service) ResetTeacher(ctx context.Context, p Principal, accountID, code
 		return err
 	}
 	return s.Store.DeleteTeacherName(ctx, a.ID, strings.ToLower(strings.TrimSpace(code)))
+}
+
+// ---- groups ----
+
+// Groups lists the names this account gave groups. Groups without one show
+// their Zermelo code.
+func (s *Service) Groups(ctx context.Context, p Principal, accountID string) ([]GroupEntry, error) {
+	a, _, err := s.account(ctx, p, accountID)
+	if err != nil {
+		return nil, err
+	}
+	names, err := s.Store.GroupNames(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := []GroupEntry{}
+	for code, name := range names {
+		out = append(out, GroupEntry{Code: code, Name: name})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Code < out[j].Code })
+	return out, nil
+}
+
+func (s *Service) SetGroup(ctx context.Context, p Principal, accountID, code, name string) error {
+	a, _, err := s.account(ctx, p, accountID)
+	if err != nil {
+		return err
+	}
+	code = strings.ToLower(strings.TrimSpace(code))
+	name = strings.TrimSpace(name)
+	if code == "" || len(code) > 64 || name == "" || len(name) > 40 {
+		return Errf(http.StatusBadRequest, "invalid_request", "A group needs a code (max 64 characters) and a name (max 40).")
+	}
+	return s.Store.SetGroupName(ctx, a.ID, code, name)
+}
+
+func (s *Service) ResetGroup(ctx context.Context, p Principal, accountID, code string) error {
+	a, _, err := s.account(ctx, p, accountID)
+	if err != nil {
+		return err
+	}
+	return s.Store.DeleteGroupName(ctx, a.ID, strings.ToLower(strings.TrimSpace(code)))
 }
 
 // ---- subjects ----

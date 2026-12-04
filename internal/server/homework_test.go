@@ -346,3 +346,58 @@ func TestCalendarFeedTeacherGroups(t *testing.T) {
 		break
 	}
 }
+
+func TestGroupNames(t *testing.T) {
+	c := setup(t)
+	_, body := c.do("POST", "/api/app/demo", "", map[string]any{})
+	_, teacher := ids(t, body)
+	schedule := func() []any {
+		t.Helper()
+		_, body := c.do("GET", "/api/v1/accounts/"+teacher+"/schedule?from=today&to="+time.Now().AddDate(0, 0, 13).Format(time.DateOnly), "", nil)
+		return body["data"].(map[string]any)["lessons"].([]any)
+	}
+	var code string
+	for _, l := range schedule() {
+		if codes := l.(map[string]any)["groupCodes"].([]any); len(codes) > 0 {
+			code = codes[0].(string)
+			break
+		}
+	}
+	if code == "" {
+		t.Skip("no lessons with a group in the next two weeks")
+	}
+	if status, _ := c.do("PUT", "/api/v1/accounts/"+teacher+"/groups/"+strings.ToUpper(code), "", map[string]any{"name": " TA3B "}); status != 200 {
+		t.Fatalf("set group: %d", status)
+	}
+	_, body = c.do("GET", "/api/v1/accounts/"+teacher+"/groups", "", nil)
+	if list := body["data"].([]any); len(list) != 1 || list[0].(map[string]any)["code"] != strings.ToLower(code) || list[0].(map[string]any)["name"] != "TA3B" {
+		t.Fatalf("groups list: %v", list)
+	}
+	named := 0
+	for _, l := range schedule() {
+		m := l.(map[string]any)
+		for i, c := range m["groupCodes"].([]any) {
+			if strings.EqualFold(c.(string), code) {
+				if got := m["groups"].([]any)[i]; got != "TA3B" {
+					t.Fatalf("group %s shows as %v", code, got)
+				}
+				named++
+			}
+		}
+	}
+	if named == 0 {
+		t.Fatal("no lesson shows the named group")
+	}
+	if status, _ := c.do("PUT", "/api/v1/accounts/"+teacher+"/groups/"+code, "", map[string]any{"name": ""}); status != 400 {
+		t.Fatalf("empty name: %d, want 400", status)
+	}
+	c.do("DELETE", "/api/v1/accounts/"+teacher+"/groups/"+code, "", nil)
+	for _, l := range schedule() {
+		m := l.(map[string]any)
+		for i, c := range m["groupCodes"].([]any) {
+			if got := m["groups"].([]any)[i]; got != c {
+				t.Fatalf("after reset %v shows as %v", c, got)
+			}
+		}
+	}
+}

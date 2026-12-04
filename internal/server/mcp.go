@@ -220,6 +220,35 @@ func init() {
 				return map[string]any{"code": a.Code, "name": strings.TrimSpace(a.Name)}, s.Core.SetTeacher(ctx, p, id, a.Code, a.Name)
 			},
 		},
+		mcpTool{
+			Name: "list_groups", Title: "List class names",
+			Description: "List the names the user gave groups (classes or clusters, like 'a3.en2.2627') on an account. Lessons show these names in 'groups'; 'groupCodes' keeps Zermelo's codes.",
+			InputSchema: schema(nil, map[string]any{"account": accountProp}), Annotations: readOnly,
+			run: func(ctx context.Context, s *Server, p core.Principal, a mcpArgs) (any, error) {
+				id, err := s.mcpAccount(ctx, p, a.Account)
+				if err != nil {
+					return nil, err
+				}
+				list, err := s.Core.Groups(ctx, p, id)
+				return map[string]any{"groups": list}, err
+			},
+		},
+		mcpTool{
+			Name: "rename_group", Title: "Name a class",
+			Description: "Set the name the user wants to see for a group code (a class or cluster) on an account, e.g. 'a3.en2.2627' as 'TA3B'. Pass an empty name to remove it. This only changes how Melon displays the group; nothing is written to Zermelo.",
+			InputSchema: schema([]string{"code", "name"}, map[string]any{"account": accountProp, "code": str("Group code as in a lesson's groupCodes, e.g. 'a3.en2.2627'."), "name": str("Name to show, or empty to remove.")}),
+			Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+			run: func(ctx context.Context, s *Server, p core.Principal, a mcpArgs) (any, error) {
+				id, err := s.mcpAccount(ctx, p, a.Account)
+				if err != nil {
+					return nil, err
+				}
+				if strings.TrimSpace(a.Name) == "" {
+					return map[string]any{"code": a.Code, "reset": true}, s.Core.ResetGroup(ctx, p, id, a.Code)
+				}
+				return map[string]any{"code": a.Code, "name": strings.TrimSpace(a.Name)}, s.Core.SetGroup(ctx, p, id, a.Code, a.Name)
+			},
+		},
 	)
 }
 

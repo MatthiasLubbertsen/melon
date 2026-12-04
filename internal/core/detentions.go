@@ -168,7 +168,7 @@ func (s *Service) detentionLessons(ctx context.Context, a store.Account, from, t
 		}
 		l := Lesson{
 			ID: d.ID, Date: d.Date, Start: at(d.Start), End: at(d.End), Type: "detention",
-			Subjects: []Subject{}, Teachers: []Teacher{}, Locations: []string{}, Groups: []string{},
+			Subjects: []Subject{}, Teachers: []Teacher{}, Locations: []string{}, Groups: []string{}, GroupCodes: []string{},
 			Status: "scheduled", Changes: []string{}, Previous: map[string]string{}, Note: d.Title, Label: d.Label,
 		}
 		if d.PeriodFrom > 0 {

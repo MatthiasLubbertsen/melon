@@ -228,6 +228,39 @@ func (s *Server) handleResetTeacher(w http.ResponseWriter, r *http.Request, p co
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) handleGroups(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	list, err := s.Core.Groups(r.Context(), p, r.PathValue("account"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeData(w, list)
+}
+
+func (s *Server) handleSetGroup(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, err)
+		return
+	}
+	code := strings.ToLower(r.PathValue("code"))
+	if err := s.Core.SetGroup(r.Context(), p, r.PathValue("account"), code, body.Name); err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeData(w, core.GroupEntry{Code: code, Name: strings.TrimSpace(body.Name)})
+}
+
+func (s *Server) handleResetGroup(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	if err := s.Core.ResetGroup(r.Context(), p, r.PathValue("account"), r.PathValue("code")); err != nil {
+		writeErr(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleDetentions(w http.ResponseWriter, r *http.Request, p core.Principal) {
 	q := r.URL.Query()
 	from, to, err := s.parseRange(q.Get("from"), q.Get("to"), q.Get("week"))
