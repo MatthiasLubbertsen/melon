@@ -65,7 +65,7 @@ func (s *Server) sessionBody(r *http.Request, user, by string) (map[string]any, 
 // stored tokens, API keys, app authorizations and calendar feeds.
 func (s *Server) handleForget(w http.ResponseWriter, r *http.Request, p core.Principal) {
 	accounts, _ := s.Core.Accounts(r.Context(), p)
-	if err := s.Store.DeleteUser(r.Context(), p.UserID); err != nil {
+	if err := s.Store.RemoveUser(r.Context(), p.UserID); err != nil {
 		writeErr(w, err)
 		return
 	}
