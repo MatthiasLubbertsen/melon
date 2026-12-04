@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, Ban, ChevronDown, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
@@ -84,12 +84,26 @@ function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; h
   )
 }
 
+/**
+ * True while the schedule shown is a teacher's: their own as an employee, or
+ * one found through search. A teacher wants to see which class comes, not
+ * their own name, so the cards then show the groups instead.
+ */
+export const TeacherView = createContext(false)
+
+/** The line under a lesson's title: groups or teachers, and the rooms. */
+function useWhere(lesson: Lesson) {
+  const teacher = useContext(TeacherView)
+  const who = teacher ? lesson.groups.join(', ') : lesson.teachers.map((x) => x.name).join(', ')
+  return (teacher ? [who, lesson.locations.join(', ')] : [lesson.locations.join(', '), who]).filter(Boolean).join(' · ')
+}
+
 export function LessonCard({ lesson, isNow, onOpen }: { lesson: Lesson; isNow: boolean; onOpen: () => void }) {
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
   // A detention looks like a change: it is something extra you must not miss.
   const changed = lesson.status === 'changed' || lesson.type === 'detention'
-  const where = [lesson.locations.join(', '), lesson.teachers.map((x) => x.name).join(', ')].filter(Boolean).join(' · ')
+  const where = useWhere(lesson)
   return (
     <button
       type="button"
@@ -226,7 +240,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
 export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesson; detentions: Lesson[]; isNow: boolean; onOpen: (l: Lesson) => void }) {
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const where = [lesson.locations.join(', '), lesson.teachers.map((x) => x.name).join(', ')].filter(Boolean).join(' · ')
+  const where = useWhere(lesson)
   const half = 'grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:px-2.5 md:py-1.5'
   return (
     <div
@@ -293,17 +307,33 @@ function Row({ icon: Icon, label, value }: { icon: typeof Clock; label: string; 
 }
 
 /** Naming a subject or teacher happens right where you see it. */
-function NameEdit({ accountId, kind, code, name }: { accountId: string; kind: 'subject' | 'teacher'; code: string; name: string }) {
+// How each kind of name is read, saved and removed.
+const nameKinds = {
+  subject: { list: 'subjects', label: 'subjectName', placeholder: undefined, get: (a: string, lang: string) => api.subjects(a, lang), set: api.setSubject, reset: api.resetSubject },
+  teacher: { list: 'teachers', label: 'teacherName', placeholder: 'teacherNamePlaceholder', get: (a: string, _lang: string) => api.teachers(a), set: api.setTeacher, reset: api.resetTeacher },
+  group: {
+    list: 'groups',
+    label: 'groupName',
+    placeholder: 'groupNamePlaceholder',
+    // Every group an account named is its own; there is no school list behind it.
+    get: (a: string, _lang: string) => api.groups(a).then((l) => l.map((e) => ({ ...e, custom: true }))),
+    set: api.setGroup,
+    reset: api.resetGroup,
+  },
+} as const
+
+function NameEdit({ accountId, kind, code, name }: { accountId: string; kind: keyof typeof nameKinds; code: string; name: string }) {
   const { t, lang } = useI18n()
   const qc = useQueryClient()
-  // A teacher nobody named yet shows as its code; start that field empty.
-  const current = kind === 'teacher' && name === code ? '' : name
+  const k = nameKinds[kind]
+  // A teacher or class nobody named yet shows as its code; start that field empty.
+  const current = kind !== 'subject' && name === code ? '' : name
   const [value, setValue] = useState(current)
   useEffect(() => setValue(current), [current])
-  const list = kind === 'subject' ? 'subjects' : 'teachers'
+  const list = k.list
   const known = useQuery<{ code: string; custom: boolean }[]>({
-    queryKey: kind === 'subject' ? ['subjects', accountId, lang] : ['teachers', accountId],
-    queryFn: () => (kind === 'subject' ? api.subjects(accountId, lang) : api.teachers(accountId)),
+    queryKey: kind === 'subject' ? ['subjects', accountId, lang] : [list, accountId],
+    queryFn: () => k.get(accountId, lang),
     staleTime: 60_000,
   })
   const custom = known.data?.find((e) => e.code === code.toLowerCase())?.custom
@@ -312,8 +342,8 @@ function NameEdit({ accountId, kind, code, name }: { accountId: string; kind: 's
     qc.invalidateQueries({ queryKey: [list, accountId] })
     toast.success(t('saved'))
   }
-  const save = useMutation({ mutationFn: () => (kind === 'subject' ? api.setSubject(accountId, code, value) : api.setTeacher(accountId, code, value)), onSuccess: done })
-  const reset = useMutation({ mutationFn: () => (kind === 'subject' ? api.resetSubject(accountId, code) : api.resetTeacher(accountId, code)), onSuccess: done })
+  const save = useMutation({ mutationFn: () => k.set(accountId, code, value), onSuccess: done })
+  const reset = useMutation({ mutationFn: () => k.reset(accountId, code), onSuccess: done })
   const id = `${kind}-${code}`
   return (
     <form
@@ -323,9 +353,9 @@ function NameEdit({ accountId, kind, code, name }: { accountId: string; kind: 's
         if (value.trim()) save.mutate()
       }}
     >
-      <Label htmlFor={id}>{t(kind === 'subject' ? 'subjectName' : 'teacherName')}</Label>
+      <Label htmlFor={id}>{t(k.label)}</Label>
       <div className="flex gap-2">
-        <Input id={id} value={value} onChange={(e) => setValue(e.target.value)} maxLength={80} placeholder={kind === 'teacher' ? t('teacherNamePlaceholder') : undefined} className="h-11 text-base" />
+        <Input id={id} value={value} onChange={(e) => setValue(e.target.value)} maxLength={kind === 'group' ? 40 : 80} placeholder={k.placeholder ? t(k.placeholder) : undefined} className="h-11 text-base" />
         <Button type="submit" className="h-11" disabled={!value.trim() || value.trim() === current || save.isPending}>
           {t('save')}
         </Button>
@@ -360,6 +390,8 @@ export function LessonDrawer({
 }) {
   const { t, locale } = useI18n()
   const qc = useQueryClient()
+  // Only a teacher's schedule shows classes on the cards, so only there can they be named.
+  const teacherView = useContext(TeacherView)
   const remove = useMutation({
     mutationFn: (id: string) => api.deleteDetention(accountId, id),
     onSuccess: () => {
@@ -437,7 +469,7 @@ export function LessonDrawer({
             )}
             {own && l.type !== 'detention' && l.subjects.length > 0 && <WeekPlan key={`plan-${l.id}`} lesson={l} accountId={accountId} />}
             {own && homework && l.type !== 'detention' && <LessonHomework key={l.id} lesson={l} accountId={accountId} />}
-            {l.type !== 'detention' && l.subjects.length + l.teachers.length > 0 && (
+            {l.type !== 'detention' && l.subjects.length + l.teachers.length + (teacherView ? l.groupCodes.length : 0) > 0 && (
               <div className="mt-4 grid gap-4 border-t pt-4">
                 {l.subjects.map((s) => (
                   <NameEdit key={`s-${s.code}`} accountId={accountId} kind="subject" code={s.code} name={s.name} />
@@ -445,6 +477,8 @@ export function LessonDrawer({
                 {l.teachers.map((x) => (
                   <NameEdit key={`t-${x.code}`} accountId={accountId} kind="teacher" code={x.code} name={x.name} />
                 ))}
+                {teacherView &&
+                  l.groupCodes.map((code, i) => <NameEdit key={`g-${code}`} accountId={accountId} kind="group" code={code} name={l.groups[i] ?? code} />)}
               </div>
             )}
           </div>

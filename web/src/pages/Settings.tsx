@@ -540,16 +540,23 @@ function AppsSection() {
 
 // ---- Subjects ----
 
-function NameRow({ accountId, kind, code, name, custom }: { accountId: string; kind: 'subject' | 'teacher'; code: string; name: string; custom: boolean }) {
+const nameApi = {
+  subject: { list: 'subjects', label: 'subjectName', set: api.setSubject, reset: api.resetSubject },
+  teacher: { list: 'teachers', label: 'teacherName', set: api.setTeacher, reset: api.resetTeacher },
+  group: { list: 'groups', label: 'groupName', set: api.setGroup, reset: api.resetGroup },
+} as const
+
+function NameRow({ accountId, kind, code, name, custom }: { accountId: string; kind: keyof typeof nameApi; code: string; name: string; custom: boolean }) {
   const { t } = useI18n()
   const qc = useQueryClient()
   const [value, setValue] = useState(name)
+  const k = nameApi[kind]
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: [kind === 'subject' ? 'subjects' : 'teachers', accountId] })
+    qc.invalidateQueries({ queryKey: [k.list, accountId] })
     qc.invalidateQueries({ queryKey: ['schedule', accountId] })
   }
-  const save = useMutation({ mutationFn: () => (kind === 'subject' ? api.setSubject(accountId, code, value) : api.setTeacher(accountId, code, value)), onSuccess: refresh })
-  const reset = useMutation({ mutationFn: () => (kind === 'subject' ? api.resetSubject(accountId, code) : api.resetTeacher(accountId, code)), onSuccess: refresh })
+  const save = useMutation({ mutationFn: () => k.set(accountId, code, value), onSuccess: refresh })
+  const reset = useMutation({ mutationFn: () => k.reset(accountId, code), onSuccess: refresh })
   const dirty = value.trim() !== name && value.trim() !== ''
   return (
     <li>
@@ -560,8 +567,10 @@ function NameRow({ accountId, kind, code, name, custom }: { accountId: string; k
           if (dirty) save.mutate()
         }}
       >
-        <span className="w-14 shrink-0 truncate rounded-md bg-muted px-2 py-1 text-center font-mono text-xs">{code}</span>
-        <Input value={value} onChange={(e) => setValue(e.target.value)} aria-label={`${t(kind === 'subject' ? 'subjectName' : 'teacherName')}: ${code}`} maxLength={80} className={cn('h-10 min-w-0 flex-1 text-base', custom && 'border-honeydew')} />
+        <span className={cn('shrink-0 truncate rounded-md bg-muted px-2 py-1 text-center font-mono text-xs', kind === 'group' ? 'w-28' : 'w-14')} title={code}>
+          {code}
+        </span>
+        <Input value={value} onChange={(e) => setValue(e.target.value)} aria-label={`${t(k.label)}: ${code}`} maxLength={kind === 'group' ? 40 : 80} className={cn('h-10 min-w-0 flex-1 text-base', custom && 'border-honeydew')} />
         {dirty ? (
           <Button type="submit" className="h-10 shrink-0" disabled={save.isPending}>
             {t('save')}
@@ -684,6 +693,52 @@ function TeachersSection({ accountId }: { accountId: string }) {
   )
 }
 
+function GroupsSection({ accountId }: { accountId: string }) {
+  const { t } = useI18n()
+  const qc = useQueryClient()
+  const [code, setCode] = useState('')
+  const [name, setName] = useState('')
+  const groups = useQuery({ queryKey: ['groups', accountId], queryFn: () => api.groups(accountId) })
+  const add = useMutation({
+    mutationFn: () => api.setGroup(accountId, code.trim(), name.trim()),
+    onSuccess: () => {
+      setCode('')
+      setName('')
+      qc.invalidateQueries({ queryKey: ['groups', accountId] })
+      qc.invalidateQueries({ queryKey: ['schedule', accountId] })
+    },
+  })
+  return (
+    <Section title={t('groupsTitle')} text={t('groupsText')}>
+      <form
+        className="flex items-end gap-2 rounded-xl border border-dashed p-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (code.trim() && name.trim()) add.mutate()
+        }}
+      >
+        <div className="grid w-36 shrink-0 gap-1.5">
+          <Label htmlFor="group-code">{t('subjectCode')}</Label>
+          <Input id="group-code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="a3.en2.2627" maxLength={64} autoCapitalize="none" className="h-10 font-mono text-base" />
+        </div>
+        <div className="grid min-w-0 flex-1 gap-1.5">
+          <Label htmlFor="group-name">{t('keyName')}</Label>
+          <Input id="group-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="TA3B" maxLength={40} className="h-10 text-base" />
+        </div>
+        <Button type="submit" className="h-10 shrink-0" disabled={!code.trim() || !name.trim() || add.isPending} aria-label={t('save')}>
+          <Plus />
+        </Button>
+      </form>
+      {groups.data?.length === 0 && <p className="text-sm text-muted-foreground">{t('noTeachers')}</p>}
+      <ul className="grid gap-2">
+        {(groups.data ?? []).map((g) => (
+          <NameRow key={`${accountId}:${g.code}:${g.name}`} accountId={accountId} kind="group" code={g.code} name={g.name} custom />
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
 /** Things everyone at a school can add to for everyone else. */
 function TogetherTab() {
   const { t } = useI18n()
@@ -700,11 +755,14 @@ function TogetherTab() {
 }
 
 function NamesTab() {
-  const { active } = useSession()
+  const { active, accounts } = useSession()
   const [accountId, setAccountId] = useState(active!.id)
+  // Classes only show on a teacher's schedule, so only teachers name them.
+  const teacher = accounts.find((a) => a.id === accountId)?.role === 'employee'
   return (
     <>
       <AccountPicker value={accountId} onChange={setAccountId} />
+      {teacher && <GroupsSection key={`g-${accountId}`} accountId={accountId} />}
       <TeachersSection key={`t-${accountId}`} accountId={accountId} />
       <SubjectsSection key={`s-${accountId}`} accountId={accountId} />
     </>

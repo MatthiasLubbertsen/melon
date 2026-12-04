@@ -173,6 +173,17 @@ async function main() {
     await page.getByRole('menuitem', { name: /Noor Bakker/ }).waitFor()
     await shot(`04-accounts-${theme}`)
     await page.getByRole('menuitem', { name: /Noor Bakker/ }).click()
+    // A teacher sees which class comes on each card, not their own name.
+    await page.locator('[data-lesson]:visible').first().waitFor()
+    await shot(`30-teacher-day-${theme}`)
+    // A teacher names a class from a lesson; the cards then show that name.
+    await page.locator('[data-lesson]:visible').first().click()
+    await page.getByLabel('Naam van deze klas').first().fill('TA3B')
+    await shot(`31-group-name-${theme}`)
+    await page.getByLabel('Naam van deze klas').first().press('Enter')
+    await page.getByText('Opgeslagen').first().waitFor()
+    await page.keyboard.press('Escape')
+    await page.locator('[data-slot="drawer-popup"]').waitFor({ state: 'detached' })
 
     await page.getByRole('searchbox').fill('van')
     await page.getByRole('option').first().waitFor()

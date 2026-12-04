@@ -57,6 +57,11 @@ CREATE TABLE IF NOT EXISTS teacher_names (
   code TEXT NOT NULL, name TEXT NOT NULL,
   PRIMARY KEY (account_id, code)
 );
+CREATE TABLE IF NOT EXISTS group_names (
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  code TEXT NOT NULL, name TEXT NOT NULL,
+  PRIMARY KEY (account_id, code)
+);
 CREATE TABLE IF NOT EXISTS api_keys (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -587,6 +592,37 @@ func (s *Store) SetTeacherName(ctx context.Context, accountID, code, name string
 
 func (s *Store) DeleteTeacherName(ctx context.Context, accountID, code string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM teacher_names WHERE account_id = ? AND code = ?`, accountID, code)
+	return err
+}
+
+// ---- group (class) names ----
+
+// GroupNames maps lowercase group codes ("a3.en2.2627") to the name the
+// account gave them ("TA3B").
+func (s *Store) GroupNames(ctx context.Context, accountID string) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT code, name FROM group_names WHERE account_id = ?`, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var c, n string
+		if err := rows.Scan(&c, &n); err != nil {
+			return nil, err
+		}
+		out[c] = n
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) SetGroupName(ctx context.Context, accountID, code, name string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO group_names VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET name = excluded.name`, accountID, code, name)
+	return err
+}
+
+func (s *Store) DeleteGroupName(ctx context.Context, accountID, code string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM group_names WHERE account_id = ? AND code = ?`, accountID, code)
 	return err
 }
 

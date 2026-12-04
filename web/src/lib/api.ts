@@ -55,7 +55,10 @@ export type Lesson = {
   subjects: { code: string; name: string }[]
   teachers: { code: string; name: string }[]
   locations: string[]
+  /** By the name the account gave them, else Zermelo's code. */
   groups: string[]
+  /** Zermelo's codes for `groups`, in the same order. */
+  groupCodes: string[]
   status: 'scheduled' | 'changed' | 'cancelled'
   changes: ('teacher' | 'location' | 'group' | 'time')[]
   changeNote: string
@@ -92,6 +95,7 @@ export type DetentionInput = Omit<Detention, 'id'>
 export type Announcement = { id: string; title: string; text: string; start: string; end: string }
 export type SubjectEntry = { code: string; name: string; defaultName: string; custom: boolean }
 export type TeacherEntry = { code: string; name: string; custom: boolean }
+export type GroupEntry = { code: string; name: string }
 export type ApiKey = { id: string; name: string; hint: string; accountIds: string[]; createdAt: string; lastUsedAt: string | null; admin: boolean; key?: string }
 export type Grant = { id: string; app: string; accountIds: string[]; createdAt: string; lastUsedAt: string | null; admin: boolean }
 export type Calendar = { enabled: boolean; url?: string }
@@ -302,6 +306,10 @@ export const api = {
     data(request<TeacherEntry>('PUT', `/api/v1/accounts/${account}/teachers/${encodeURIComponent(code)}`, { name })),
   resetTeacher: (account: string, code: string) =>
     data(request<void>('DELETE', `/api/v1/accounts/${account}/teachers/${encodeURIComponent(code)}`)),
+  groups: (account: string) => data(request<GroupEntry[]>('GET', `/api/v1/accounts/${account}/groups`)),
+  setGroup: (account: string, code: string, name: string) =>
+    data(request<GroupEntry>('PUT', `/api/v1/accounts/${account}/groups/${encodeURIComponent(code)}`, { name })),
+  resetGroup: (account: string, code: string) => data(request<void>('DELETE', `/api/v1/accounts/${account}/groups/${encodeURIComponent(code)}`)),
 
   detentions: (account: string, p: { from: string; to: string }) => data(request<Detention[]>('GET', `/api/v1/accounts/${account}/detentions${qs(p)}`)),
   updateDetention: (account: string, id: string, body: DetentionInput) =>

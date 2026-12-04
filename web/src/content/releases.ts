@@ -17,6 +17,13 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    id: 'teacher-classes',
+    date: '2026-12-04',
+    icon: Users,
+    nl: 'Docenten zien nu welke klas er komt, en kunnen klassen een eigen naam geven.',
+    en: 'Teachers now see which class is coming, and can give classes their own name.',
+  },
+  {
     id: 'appointments-with-label',
     date: '2026-12-03',
     icon: CalendarClock,
