@@ -186,6 +186,14 @@ async function main() {
     await shot(`07-settings-accounts-${theme}`)
     await page.getByRole('tab', { name: 'Namen' }).click()
     await shot(`08-settings-names-${theme}`)
+    // Everyone can share the names of students and teachers by pasting a list.
+    await page.getByRole('tab', { name: 'Samen' }).click()
+    await page.getByRole('button', { name: 'Namen toevoegen' }).click()
+    await page.getByLabel('Lijst').fill('Anna Jansen <20001@school.nl>, Dana Smit <20005@school.nl>, Bas Visser <bv@school.nl>')
+    await shot(`08-settings-together-${theme}`)
+    await page.getByRole('button', { name: 'Toevoegen', exact: true }).click()
+    // The second theme runs on the same data, so only the wording is stable.
+    await page.getByText(/toegevoegd, \d+ stonden er al/).waitFor()
     await page.getByRole('tab', { name: 'Koppelingen' }).click()
     await page.getByRole('switch').click()
     await page.getByRole('link', { name: 'Toevoegen aan agenda' }).waitFor()
@@ -244,13 +252,6 @@ async function main() {
     await shot(`16-teacher-name-lookup-${theme}`)
     await field.fill('123456')
     await shot(`16-teacher-code-lookup-${theme}`)
-    // Teachers add students themselves by pasting a list.
-    await page.getByRole('button', { name: 'Namen toevoegen' }).click()
-    await page.getByLabel('Lijst').fill('Anna Jansen <20001@school.nl>, Dana Smit <20005@school.nl>')
-    await shot(`16-teacher-import-people-${theme}`)
-    await page.getByRole('button', { name: 'Toevoegen', exact: true }).click()
-    // The second theme runs on the same data, so only the wording is stable.
-    await page.getByText(/toegevoegd, \d+ stonden er al/).waitFor()
     await context.close()
   }
 

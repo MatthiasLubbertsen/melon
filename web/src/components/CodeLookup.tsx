@@ -2,7 +2,6 @@ import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Search } from 'lucide-react'
 import { Avatar } from '@/components/bits'
-import { ImportPeople } from '@/components/ImportPeople'
 import { Button } from '@/components/ui/button'
 import { api, type Person } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
@@ -43,7 +42,6 @@ export function CodeLookup({ accountId, onPick }: { accountId: string; onPick: (
   }
 
   return (
-    <div className="grid gap-2">
     <form onSubmit={submit} className="relative flex gap-2" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}>
       <label className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-input bg-card px-3 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
         <Search className="size-4 shrink-0 text-muted-foreground" />
@@ -87,7 +85,5 @@ export function CodeLookup({ accountId, onPick }: { accountId: string; onPick: (
         </ul>
       )}
     </form>
-    <ImportPeople send={(text) => api.importPeople(accountId, text)} />
-    </div>
   )
 }
