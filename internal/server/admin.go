@@ -488,7 +488,7 @@ func (s *Server) handleAdminDeleteProfile(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if target.ID == p.UserID {
-		writeErr(w, core.Errf(http.StatusBadRequest, "invalid_request", "Delete your own profile from the settings instead."))
+		writeErr(w, core.Errf(http.StatusBadRequest, "invalid_request", "Admins cannot delete their own profile."))
 		return
 	}
 	if err := s.Store.DeleteUser(r.Context(), target.ID); err != nil {

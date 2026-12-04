@@ -64,6 +64,15 @@ func (s *Server) sessionBody(r *http.Request, user, by string) (map[string]any, 
 // handleForget deletes the profile and everything it owns: linked accounts,
 // stored tokens, API keys, app authorizations and calendar feeds.
 func (s *Server) handleForget(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	// Without an admin there is nobody to look after Melon, and an admin's own
+	// profile is how they get into the dashboard.
+	if admin, err := s.isAdmin(r.Context(), p.UserID); err != nil {
+		writeErr(w, err)
+		return
+	} else if admin {
+		writeErr(w, core.Errf(http.StatusForbidden, "forbidden", "Admins cannot delete their own profile."))
+		return
+	}
 	accounts, _ := s.Core.Accounts(r.Context(), p)
 	if err := s.Store.DeleteUser(r.Context(), p.UserID); err != nil {
 		writeErr(w, err)
