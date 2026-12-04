@@ -9,7 +9,7 @@ import { Banner } from '@/components/bits'
 import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
-import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard } from '@/components/Lesson'
+import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard, TeacherView } from '@/components/Lesson'
 import { detentionSlots, isDetention, layoutWeek, type Cell } from '@/lib/layoutWeek'
 import { LinkDialog } from '@/components/LinkForm'
 import { Logo } from '@/components/Logo'
@@ -407,320 +407,322 @@ export function Schedule() {
   const busy = manual || ptr.refreshing || (query.isFetching && !query.isPending)
 
   return (
-    <div className="mx-auto min-h-dvh w-full max-w-6xl 2xl:max-w-[96rem]">
-      {/* Pull-to-refresh indicator */}
-      <div
-        aria-hidden={ptr.pull === 0 && !ptr.refreshing}
-        className="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center"
-        style={{ transform: `translateY(${ptr.refreshing ? 16 : Math.min(ptr.pull, 1.2) * ptr.threshold - 48}px)`, transition: ptr.pull ? 'none' : 'transform .2s' }}
-      >
-        <span className="flex items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-sm shadow-md">
-          {ptr.refreshing ? <RefreshCw className="size-4 animate-spin" /> : <ArrowDown className={cn('size-4 transition-transform', ptr.pull >= 1 && 'rotate-180')} />}
-          {ptr.refreshing ? t('refreshing') : ptr.pull >= 1 ? t('releaseToRefresh') : t('pullToRefresh')}
-        </span>
-      </div>
+    <TeacherView.Provider value={person ? person.type === 'employee' : account.role === 'employee'}>
+      <div className="mx-auto min-h-dvh w-full max-w-6xl 2xl:max-w-[96rem]">
+        {/* Pull-to-refresh indicator */}
+        <div
+          aria-hidden={ptr.pull === 0 && !ptr.refreshing}
+          className="pointer-events-none fixed inset-x-0 top-0 z-40 flex justify-center"
+          style={{ transform: `translateY(${ptr.refreshing ? 16 : Math.min(ptr.pull, 1.2) * ptr.threshold - 48}px)`, transition: ptr.pull ? 'none' : 'transform .2s' }}
+        >
+          <span className="flex items-center gap-2 rounded-full border bg-popover px-3.5 py-2 text-sm shadow-md">
+            {ptr.refreshing ? <RefreshCw className="size-4 animate-spin" /> : <ArrowDown className={cn('size-4 transition-transform', ptr.pull >= 1 && 'rotate-180')} />}
+            {ptr.refreshing ? t('refreshing') : ptr.pull >= 1 ? t('releaseToRefresh') : t('pullToRefresh')}
+          </span>
+        </div>
 
-      <header className="sticky top-0 z-20 border-b bg-background/90 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur md:px-6">
-        <div className="relative flex items-center gap-1">
-          <Logo className="mr-1 hidden text-2xl sm:inline-flex" withName />
-          <div className="min-w-0 shrink sm:ml-3">
-            <AccountMenu />
+        <header className="sticky top-0 z-20 border-b bg-background/90 px-3 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur md:px-6">
+          <div className="relative flex items-center gap-1">
+            <Logo className="mr-1 hidden text-2xl sm:inline-flex" withName />
+            <div className="min-w-0 shrink sm:ml-3">
+              <AccountMenu />
+            </div>
+            <button type="button" onClick={refresh} disabled={busy} className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label={t('refresh')}>
+              <span aria-live="polite" className="max-w-[9rem] truncate sm:max-w-none">{busy ? t('refreshing') : fetchedAt ? t('updated', { ago }) : ''}</span>
+              <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
+            </button>
+            <span className="flex-1" />
+            <ScheduleSearch accountId={account.id} person={person?.code ?? ''} homework={account.role !== 'parent'} onAction={onSearch} />
+            {/* Parents have no homework of their own. */}
+            {!person && account.role !== 'parent' && <HomeworkMenu accountId={account.id} onPick={setDay} />}
+            <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={t('settings')} render={<Link to="/settings" />}>
+              <Settings className="size-5" />
+            </Button>
           </div>
-          <button type="button" onClick={refresh} disabled={busy} className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label={t('refresh')}>
-            <span aria-live="polite" className="max-w-[9rem] truncate sm:max-w-none">{busy ? t('refreshing') : fetchedAt ? t('updated', { ago }) : ''}</span>
-            <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
-          </button>
-          <span className="flex-1" />
-          <ScheduleSearch accountId={account.id} person={person?.code ?? ''} homework={account.role !== 'parent'} onAction={onSearch} />
-          {/* Parents have no homework of their own. */}
-          {!person && account.role !== 'parent' && <HomeworkMenu accountId={account.id} onPick={setDay} />}
-          <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={t('settings')} render={<Link to="/settings" />}>
-            <Settings className="size-5" />
-          </Button>
-        </div>
 
-        {/* Week navigation and day picker */}
-        <div className="mt-1 flex items-center gap-1">
-          <Button variant="ghost" size="icon" className="size-10" aria-label={t('previousWeek')} onClick={() => setDay(addDays(day, -7))}>
-            <ChevronLeft className="size-5" />
-          </Button>
-          <span className="min-w-20 text-center text-sm font-medium tabular-nums">{t('week', { n: weekNumber(day) })}</span>
-          <Button variant="ghost" size="icon" className="size-10" aria-label={t('nextWeek')} onClick={() => setDay(addDays(day, 7))}>
-            <ChevronRight className="size-5" />
-          </Button>
-          {/* Right next to the arrows, so the way back is where you were clicking. */}
-          {day !== defaultDay() && (
-            <Button variant="outline" className="ml-1 h-9 rounded-full border-honeydew px-3.5" onClick={() => setDay(defaultDay())}>
-              <CalendarCheck />
-              {t('today')}
+          {/* Week navigation and day picker */}
+          <div className="mt-1 flex items-center gap-1">
+            <Button variant="ghost" size="icon" className="size-10" aria-label={t('previousWeek')} onClick={() => setDay(addDays(day, -7))}>
+              <ChevronLeft className="size-5" />
             </Button>
-          )}
-          {/* Detentions belong to your own schedule, not to someone you look up. */}
-          {!person && (
-            <Button variant="outline" size="icon" className="ml-auto size-9 rounded-full" aria-label={t('addDetention')} title={t('addDetention')} onClick={() => (setEditing(null), setDetentionSession((n) => n + 1), setPicked(null), setAdding('form'))}>
-              <Plus />
+            <span className="min-w-20 text-center text-sm font-medium tabular-nums">{t('week', { n: weekNumber(day) })}</span>
+            <Button variant="ghost" size="icon" className="size-10" aria-label={t('nextWeek')} onClick={() => setDay(addDays(day, 7))}>
+              <ChevronRight className="size-5" />
             </Button>
-          )}
-        </div>
-        <nav aria-label={t('week', { n: weekNumber(day) })} className="-mx-1 flex gap-1 pt-1 pb-2 md:hidden">
-          {days.map((d) => {
-            const ls = byDay.get(d) ?? []
-            const cancelled = ls.some((l) => l.status === 'cancelled')
-            const changed = ls.some((l) => l.status === 'changed' || isDetention(l))
-            const selected = d === day
-            return (
-              <button
-                key={d}
-                type="button"
-                onClick={() => setDay(d)}
-                aria-current={selected ? 'date' : undefined}
-                data-day={d}
-                className={cn(
-                  'relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-                  selected ? 'bg-primary font-semibold text-primary-foreground' : 'hover:bg-muted',
-                  d === todayStr && !selected && 'ring-1 ring-honeydew ring-inset',
-                )}
-              >
-                <span className={cn('text-xs', !selected && 'text-muted-foreground')}>{formatDay(d, locale, { weekday: 'short' })}</span>
-                <span className="text-base leading-tight tabular-nums">{formatDay(d, locale, { day: 'numeric' })}</span>
-                {(cancelled || changed) && (
-                  <span className="absolute top-1.5 right-1.5 flex gap-0.5">
-                    {changed && <span className="size-2 rounded-full bg-cantaloupe ring-2 ring-background" />}
-                    {cancelled && <span className="size-2 rounded-full bg-watermelon ring-2 ring-background" />}
-                    <span className="sr-only">{plural('changesDay', ls.filter((l) => l.status !== 'scheduled').length)}</span>
+            {/* Right next to the arrows, so the way back is where you were clicking. */}
+            {day !== defaultDay() && (
+              <Button variant="outline" className="ml-1 h-9 rounded-full border-honeydew px-3.5" onClick={() => setDay(defaultDay())}>
+                <CalendarCheck />
+                {t('today')}
+              </Button>
+            )}
+            {/* Detentions belong to your own schedule, not to someone you look up. */}
+            {!person && (
+              <Button variant="outline" size="icon" className="ml-auto size-9 rounded-full" aria-label={t('addDetention')} title={t('addDetention')} onClick={() => (setEditing(null), setDetentionSession((n) => n + 1), setPicked(null), setAdding('form'))}>
+                <Plus />
+              </Button>
+            )}
+          </div>
+          <nav aria-label={t('week', { n: weekNumber(day) })} className="-mx-1 flex gap-1 pt-1 pb-2 md:hidden">
+            {days.map((d) => {
+              const ls = byDay.get(d) ?? []
+              const cancelled = ls.some((l) => l.status === 'cancelled')
+              const changed = ls.some((l) => l.status === 'changed' || isDetention(l))
+              const selected = d === day
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDay(d)}
+                  aria-current={selected ? 'date' : undefined}
+                  data-day={d}
+                  className={cn(
+                    'relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                    selected ? 'bg-primary font-semibold text-primary-foreground' : 'hover:bg-muted',
+                    d === todayStr && !selected && 'ring-1 ring-honeydew ring-inset',
+                  )}
+                >
+                  <span className={cn('text-xs', !selected && 'text-muted-foreground')}>{formatDay(d, locale, { weekday: 'short' })}</span>
+                  <span className="text-base leading-tight tabular-nums">{formatDay(d, locale, { day: 'numeric' })}</span>
+                  {(cancelled || changed) && (
+                    <span className="absolute top-1.5 right-1.5 flex gap-0.5">
+                      {changed && <span className="size-2 rounded-full bg-cantaloupe ring-2 ring-background" />}
+                      {cancelled && <span className="size-2 rounded-full bg-watermelon ring-2 ring-background" />}
+                      <span className="sr-only">{plural('changesDay', ls.filter((l) => l.status !== 'scheduled').length)}</span>
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </nav>
+          {/* Desktop day headers live in the sticky header, so the days stay visible while scrolling the week. */}
+          <div aria-hidden="true" className="hidden gap-3 pt-1 pb-2 md:grid md:grid-flow-col md:auto-cols-fr">
+            {days.map((d) => (
+              <div key={d} className={cn('flex min-w-0 items-baseline gap-1.5 rounded-lg px-2 py-1 text-sm font-medium', d === todayStr && 'bg-primary text-primary-foreground')}>
+                <span className="first-letter:uppercase">{formatDay(d, locale, { weekday: 'short' })}</span>
+                <span className={cn('truncate', d !== todayStr && 'text-muted-foreground')}>{formatDay(d, locale, { day: 'numeric', month: 'short' })}</span>
+                {shortDays.includes(d) && (
+                  <span title={t('shortDay')} className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
+                    {t('shortDayShort')}
                   </span>
                 )}
-              </button>
-            )
-          })}
-        </nav>
-        {/* Desktop day headers live in the sticky header, so the days stay visible while scrolling the week. */}
-        <div aria-hidden="true" className="hidden gap-3 pt-1 pb-2 md:grid md:grid-flow-col md:auto-cols-fr">
-          {days.map((d) => (
-            <div key={d} className={cn('flex min-w-0 items-baseline gap-1.5 rounded-lg px-2 py-1 text-sm font-medium', d === todayStr && 'bg-primary text-primary-foreground')}>
-              <span className="first-letter:uppercase">{formatDay(d, locale, { weekday: 'short' })}</span>
-              <span className={cn('truncate', d !== todayStr && 'text-muted-foreground')}>{formatDay(d, locale, { day: 'numeric', month: 'short' })}</span>
-              {shortDays.includes(d) && (
-                <span title={t('shortDay')} className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
-                  {t('shortDayShort')}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-      </header>
-
-      <main ref={mainRef} className={cn('grid gap-3 px-3 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6', picking && 'pb-28')} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onPointerDown={onPickDown} onPointerMove={onPickMove}>
-        {account.canViewOthers && <PeopleSearch accountId={account.id} onPick={setPerson} />}
-        {!account.canViewOthers && account.role === 'employee' && <CodeLookup accountId={account.id} onPick={setPerson} />}
-
-        {person && (
-          <Banner
-            tone="honeydew"
-            title={t('viewing', { name: person.name })}
-            action={
-              <Button variant="ghost" size="icon" className="-my-1.5 -mr-1.5 size-9 hover:bg-honeydew/30" aria-label={t('backToMine')} onClick={() => setPerson(null)}>
-                <X />
-              </Button>
-            }
-          />
-        )}
-
-        {expired && (
-          <Banner tone="watermelon" icon={<TriangleAlert />} title={t('relinkTitle')} action={<Button variant="destructive" className="h-9" onClick={() => setRelinking(true)}>{t('relink')}</Button>}>
-            {t('relinkText')}
-          </Banner>
-        )}
-        {query.isError && !expired && (
-          <Banner tone="watermelon" icon={<CloudOff />} title={error(query.error)} action={<Button variant="destructive" className="h-9" onClick={() => { void reload(); void query.refetch() }}>{t('retry')}</Button>} />
-        )}
-        {stale && fetchedAt && (
-          <Banner tone="cantaloupe" icon={<CloudOff />} title={t('staleTitle')}>
-            {t('staleText', { time: formatTime(fetchedAt, locale) })}
-          </Banner>
-        )}
-
-        {/* Changes can't be missed: they are counted here, dotted in the day picker and edged on each card. */}
-        {!loading && dayChanges.length > 0 && (
-          <div className="md:hidden">
-            <Banner
-              tone={dayChanges.some((l) => l.status === 'cancelled') ? 'watermelon' : 'cantaloupe'}
-              icon={<TriangleAlert />}
-              title={plural(day === todayStr ? 'changesToday' : 'changesDay', dayChanges.length)}
-              below={
-                <ul className="grid gap-0.5">
-                  {dayChanges.map((l) => (
-                    <li key={l.id} className="truncate">
-                      {l.period && <span className="font-medium">{t('period', { n: l.period.from })} </span>}
-                      {l.title}: {l.status === 'cancelled' ? t('cancelled').toLowerCase() : l.changes.map((c) => t(`change_${c}`).toLowerCase()).join(', ')}
-                    </li>
-                  ))}
-                </ul>
-              }
-            />
-          </div>
-        )}
-
-        {!person && announcements.data && announcements.data.length > 0 && (
-          <div className="grid gap-2">
-            {announcements.data.map((a) => (
-              <Banner key={a.id} tone="honeydew" icon={<Megaphone />} title={a.title || t('announcements')}>
-                {a.text}
-              </Banner>
+              </div>
             ))}
           </div>
-        )}
+        </header>
 
-        <h1 className="px-1 text-sm font-medium first-letter:uppercase md:hidden">
-          {formatDay(day, locale, { weekday: 'long', day: 'numeric', month: 'long' })}
-          {shortDays.includes(day) && <span className="ml-2 font-normal text-muted-foreground normal-case">· {t('shortDay')}</span>}
-        </h1>
+        <main ref={mainRef} className={cn('grid gap-3 px-3 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6', picking && 'pb-28')} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onPointerDown={onPickDown} onPointerMove={onPickMove}>
+          {account.canViewOthers && <PeopleSearch accountId={account.id} onPick={setPerson} />}
+          {!account.canViewOthers && account.role === 'employee' && <CodeLookup accountId={account.id} onPick={setPerson} />}
 
-        {/* One grid for the week on desktop: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
-        <div
-          style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.7rem,auto)')].join(' ') } as CSSProperties}
-          className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
-        >
-          {days.map((d, i) => {
-            const ls = byDay.get(d) ?? []
-            const dl = layout.days.get(d)!
-            // Line 1 holds the day headers; period rows start below them.
-            const at = (line: number, span = 1) => ({ '--c': i + 1, '--r': line + 1, '--s': span }) as CSSProperties
-            return (
-              <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold [&_.lesson-time]:text-primary')}>
-                {loading ? (
-                  [0, 1, 2, 3, 4].map((k) => (
-                    <div key={k} style={at(k * 10 + 1, 9)} className={place}>
-                      <Skeleton className="h-[4.75rem] rounded-xl" />
-                    </div>
-                  ))
-                ) : ls.length === 0 && !picking ? (
-                  !query.isError && (
-                    <div style={at(1, grid.rows)} className={place}>
-                      <div className="grid place-items-center gap-1 rounded-xl border border-dashed px-4 py-10 text-center md:py-6">
-                        <Logo className="text-3xl opacity-80" />
-                        <p className="mt-2 font-medium">{t('noLessons')}</p>
-                        <p className="text-sm text-muted-foreground md:hidden">{t('noLessonsHint')}</p>
+          {person && (
+            <Banner
+              tone="honeydew"
+              title={t('viewing', { name: person.name })}
+              action={
+                <Button variant="ghost" size="icon" className="-my-1.5 -mr-1.5 size-9 hover:bg-honeydew/30" aria-label={t('backToMine')} onClick={() => setPerson(null)}>
+                  <X />
+                </Button>
+              }
+            />
+          )}
+
+          {expired && (
+            <Banner tone="watermelon" icon={<TriangleAlert />} title={t('relinkTitle')} action={<Button variant="destructive" className="h-9" onClick={() => setRelinking(true)}>{t('relink')}</Button>}>
+              {t('relinkText')}
+            </Banner>
+          )}
+          {query.isError && !expired && (
+            <Banner tone="watermelon" icon={<CloudOff />} title={error(query.error)} action={<Button variant="destructive" className="h-9" onClick={() => { void reload(); void query.refetch() }}>{t('retry')}</Button>} />
+          )}
+          {stale && fetchedAt && (
+            <Banner tone="cantaloupe" icon={<CloudOff />} title={t('staleTitle')}>
+              {t('staleText', { time: formatTime(fetchedAt, locale) })}
+            </Banner>
+          )}
+
+          {/* Changes can't be missed: they are counted here, dotted in the day picker and edged on each card. */}
+          {!loading && dayChanges.length > 0 && (
+            <div className="md:hidden">
+              <Banner
+                tone={dayChanges.some((l) => l.status === 'cancelled') ? 'watermelon' : 'cantaloupe'}
+                icon={<TriangleAlert />}
+                title={plural(day === todayStr ? 'changesToday' : 'changesDay', dayChanges.length)}
+                below={
+                  <ul className="grid gap-0.5">
+                    {dayChanges.map((l) => (
+                      <li key={l.id} className="truncate">
+                        {l.period && <span className="font-medium">{t('period', { n: l.period.from })} </span>}
+                        {l.title}: {l.status === 'cancelled' ? t('cancelled').toLowerCase() : l.changes.map((c) => t(`change_${c}`).toLowerCase()).join(', ')}
+                      </li>
+                    ))}
+                  </ul>
+                }
+              />
+            </div>
+          )}
+
+          {!person && announcements.data && announcements.data.length > 0 && (
+            <div className="grid gap-2">
+              {announcements.data.map((a) => (
+                <Banner key={a.id} tone="honeydew" icon={<Megaphone />} title={a.title || t('announcements')}>
+                  {a.text}
+                </Banner>
+              ))}
+            </div>
+          )}
+
+          <h1 className="px-1 text-sm font-medium first-letter:uppercase md:hidden">
+            {formatDay(day, locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+            {shortDays.includes(day) && <span className="ml-2 font-normal text-muted-foreground normal-case">· {t('shortDay')}</span>}
+          </h1>
+
+          {/* One grid for the week on desktop: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
+          <div
+            style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.7rem,auto)')].join(' ') } as CSSProperties}
+            className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
+          >
+            {days.map((d, i) => {
+              const ls = byDay.get(d) ?? []
+              const dl = layout.days.get(d)!
+              // Line 1 holds the day headers; period rows start below them.
+              const at = (line: number, span = 1) => ({ '--c': i + 1, '--r': line + 1, '--s': span }) as CSSProperties
+              return (
+                <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold [&_.lesson-time]:text-primary')}>
+                  {loading ? (
+                    [0, 1, 2, 3, 4].map((k) => (
+                      <div key={k} style={at(k * 10 + 1, 9)} className={place}>
+                        <Skeleton className="h-[4.75rem] rounded-xl" />
                       </div>
-                    </div>
-                  )
-                ) : (
-                  <>
-                    {dl.cells.map((c, ci) => {
-                      const last = c.kind === 'free' ? c.period : c.to
-                      const pause = dl.breaks.find((b) => b.after === last)
-                      // Where a cell sits on the time axis: lessons at their own times, a free period at the usual ones.
-                      const timeOf = (x: Cell | undefined) => (x ? (x.kind === 'lessons' ? { start: x.start, end: x.end } : slots.get(x.period)) : undefined)
-                      const mine = timeOf(c)
-                      const nextStart = timeOf(dl.cells[ci + 1])?.start
-                      const on = mine ? at(lineAt(mine.start), spanBetween(mine.start, mine.end)) : at(1)
-                      return (
-                        <Fragment key={c.kind === 'free' ? `free-${c.period}` : `${c.from}-${(c.groups[0]?.[0] ?? c.detentions[0]).id}`}>
-                          {c.kind === 'free' ? (
-                            <div style={on} {...pickable(d, c.period, c.period)} className={cn(place, pickable(d, c.period, c.period).className)}>
+                    ))
+                  ) : ls.length === 0 && !picking ? (
+                    !query.isError && (
+                      <div style={at(1, grid.rows)} className={place}>
+                        <div className="grid place-items-center gap-1 rounded-xl border border-dashed px-4 py-10 text-center md:py-6">
+                          <Logo className="text-3xl opacity-80" />
+                          <p className="mt-2 font-medium">{t('noLessons')}</p>
+                          <p className="text-sm text-muted-foreground md:hidden">{t('noLessonsHint')}</p>
+                        </div>
+                      </div>
+                    )
+                  ) : (
+                    <>
+                      {dl.cells.map((c, ci) => {
+                        const last = c.kind === 'free' ? c.period : c.to
+                        const pause = dl.breaks.find((b) => b.after === last)
+                        // Where a cell sits on the time axis: lessons at their own times, a free period at the usual ones.
+                        const timeOf = (x: Cell | undefined) => (x ? (x.kind === 'lessons' ? { start: x.start, end: x.end } : slots.get(x.period)) : undefined)
+                        const mine = timeOf(c)
+                        const nextStart = timeOf(dl.cells[ci + 1])?.start
+                        const on = mine ? at(lineAt(mine.start), spanBetween(mine.start, mine.end)) : at(1)
+                        return (
+                          <Fragment key={c.kind === 'free' ? `free-${c.period}` : `${c.from}-${(c.groups[0]?.[0] ?? c.detentions[0]).id}`}>
+                            {c.kind === 'free' ? (
+                              <div style={on} {...pickable(d, c.period, c.period)} className={cn(place, pickable(d, c.period, c.period).className)}>
+                                <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground">
+                                  <span className="font-medium tabular-nums">{t('period', { n: c.period })}</span>
+                                  <span>{t('free')}</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div style={on} {...pickable(d, c.from, c.to)} className={cn(place, pickable(d, c.from, c.to).className, 'grid gap-2', c.groups.length + c.detentions.length > 1 && !(c.groups.length === 1 && c.groups[0].length === 1) && 'content-start')}>
+                                {c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 && c.groups[0][0].status === 'cancelled' ? (
+                                  // The lesson is cancelled and an appointment took its place: show the appointment, with the lesson behind an i.
+                                  c.detentions.map((d) => <ReplacedCard key={d.id} appointment={d} cancelled={c.groups[0][0]} isNow={isNow(d)} onOpen={setOpenLesson} />)
+                                ) : c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 ? (
+                                  // One lesson with a detention on top of it: split the card, keep the period and time.
+                                  <SplitCard lesson={c.groups[0][0]} detentions={c.detentions} isNow={isNow(c.groups[0][0])} onOpen={setOpenLesson} />
+                                ) : (
+                                  <>
+                                    {c.groups.map((g) => lessonGroup(g))}
+                                    {c.detentions.map((d) => (
+                                      <LessonCard key={d.id} lesson={d} isNow={isNow(d)} onOpen={() => setOpenLesson(d)} />
+                                    ))}
+                                  </>
+                                )}
+                              </div>
+                            )}
+                            {/* A break sits on the grid line between two periods. */}
+                            {pause && mine && nextStart !== undefined && (
+                              <div style={{ ...at(lineAt(mine.end), spanBetween(mine.end, nextStart)), '--bh': `${pause.minutes * 0.08}rem` } as CSSProperties} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground max-md:min-h-[var(--bh)]')}>
+                                <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                                {t('breakFor', { n: pause.minutes })}
+                                <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                              </div>
+                            )}
+                          </Fragment>
+                        )
+                      })}
+                      {/* While picking, the periods after the day's last one, so detention after school can be picked too. */}
+                      {picking &&
+                        [...slots.keys()]
+                          .filter((p) => p >= layout.first && p > Math.max(layout.first - 1, ...dl.cells.map((c) => (c.kind === 'free' ? c.period : c.to))))
+                          .sort((a, b) => a - b)
+                          .map((p) => (
+                            <div key={`pick-${p}`} style={at(lineAt(slots.get(p)!.start), spanBetween(slots.get(p)!.start, slots.get(p)!.end))} {...pickable(d, p, p)} className={cn(place, pickable(d, p, p).className)}>
                               <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground">
-                                <span className="font-medium tabular-nums">{t('period', { n: c.period })}</span>
-                                <span>{t('free')}</span>
+                                <span className="font-medium tabular-nums">{t('period', { n: p })}</span>
+                                <span className="tabular-nums">
+                                  {hhmm(slots.get(p)!.start)} – {hhmm(slots.get(p)!.end)}
+                                </span>
                               </div>
                             </div>
-                          ) : (
-                            <div style={on} {...pickable(d, c.from, c.to)} className={cn(place, pickable(d, c.from, c.to).className, 'grid gap-2', c.groups.length + c.detentions.length > 1 && !(c.groups.length === 1 && c.groups[0].length === 1) && 'content-start')}>
-                              {c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 && c.groups[0][0].status === 'cancelled' ? (
-                                // The lesson is cancelled and an appointment took its place: show the appointment, with the lesson behind an i.
-                                c.detentions.map((d) => <ReplacedCard key={d.id} appointment={d} cancelled={c.groups[0][0]} isNow={isNow(d)} onOpen={setOpenLesson} />)
-                              ) : c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 ? (
-                                // One lesson with a detention on top of it: split the card, keep the period and time.
-                                <SplitCard lesson={c.groups[0][0]} detentions={c.detentions} isNow={isNow(c.groups[0][0])} onOpen={setOpenLesson} />
-                              ) : (
-                                <>
-                                  {c.groups.map((g) => lessonGroup(g))}
-                                  {c.detentions.map((d) => (
-                                    <LessonCard key={d.id} lesson={d} isNow={isNow(d)} onOpen={() => setOpenLesson(d)} />
-                                  ))}
-                                </>
-                              )}
-                            </div>
-                          )}
-                          {/* A break sits on the grid line between two periods. */}
-                          {pause && mine && nextStart !== undefined && (
-                            <div style={{ ...at(lineAt(mine.end), spanBetween(mine.end, nextStart)), '--bh': `${pause.minutes * 0.08}rem` } as CSSProperties} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground max-md:min-h-[var(--bh)]')}>
-                              <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                              {t('breakFor', { n: pause.minutes })}
-                              <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                            </div>
-                          )}
-                        </Fragment>
-                      )
-                    })}
-                    {/* While picking, the periods after the day's last one, so detention after school can be picked too. */}
-                    {picking &&
-                      [...slots.keys()]
-                        .filter((p) => p >= layout.first && p > Math.max(layout.first - 1, ...dl.cells.map((c) => (c.kind === 'free' ? c.period : c.to))))
-                        .sort((a, b) => a - b)
-                        .map((p) => (
-                          <div key={`pick-${p}`} style={at(lineAt(slots.get(p)!.start), spanBetween(slots.get(p)!.start, slots.get(p)!.end))} {...pickable(d, p, p)} className={cn(place, pickable(d, p, p).className)}>
-                            <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground">
-                              <span className="font-medium tabular-nums">{t('period', { n: p })}</span>
-                              <span className="tabular-nums">
-                                {hhmm(slots.get(p)!.start)} – {hhmm(slots.get(p)!.end)}
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-                    {dl.unplaced.map((g, k) => (
-                      <div key={g[0].id} style={at(grid.rows + 1 + k)} className={place}>
-                        {lessonGroup(g)}
-                      </div>
-                    ))}
-                  </>
-                )}
-              </section>
-            )
-          })}
-        </div>
-      </main>
-
-      {/* The open lesson follows the schedule, so homework added in the drawer shows up in it. */}
-      <LessonDrawer lesson={openLesson && (lessons.find((l) => l.id === openLesson.id) ?? openLesson)} accountId={account.id} own={!person} homework={account.role !== 'parent'} onClose={() => setOpenLesson(null)} onEditDetention={editDetention} />
-      <DetentionDialog
-        open={adding === 'form'}
-        onOpenChange={(o) => setAdding(o ? 'form' : 'no')}
-        accountId={account.id}
-        day={day}
-        times={layout.times}
-        subjects={editSubjects}
-        onAdded={setDay}
-        session={detentionSession}
-        picked={picked}
-        onPick={() => (setDraft(null), setAdding('picking'))}
-        editing={editing?.detention ?? null}
-      />
-      {picking && (
-        <div role="region" aria-label={t('addDetention')} className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none">
-          <div className="mx-auto flex max-w-lg items-center gap-2">
-            <p className="flex-1 text-sm" aria-live="polite">
-              {draft ? (
-                <>
-                  <span className="font-medium first-letter:uppercase">{formatDay(draft.date, locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                  {' · '}
-                  {draft.from === draft.to ? t('period', { n: draft.from }) : `${t('period', { n: draft.from })} – ${t('period', { n: draft.to })}`}
-                </>
-              ) : (
-                t('detentionPickBar')
-              )}
-            </p>
-            <Button variant="ghost" className="h-10" onClick={() => setAdding('form')}>
-              {t('cancel')}
-            </Button>
-            <Button className="h-10" disabled={!draft} onClick={() => (setPicked(draft), setAdding('form'))}>
-              {t('detentionPickDone')}
-            </Button>
+                          ))}
+                      {dl.unplaced.map((g, k) => (
+                        <div key={g[0].id} style={at(grid.rows + 1 + k)} className={place}>
+                          {lessonGroup(g)}
+                        </div>
+                      ))}
+                    </>
+                  )}
+                </section>
+              )
+            })}
           </div>
-        </div>
-      )}
-      <LinkDialog open={relinking} onOpenChange={setRelinking} initialSchool={account.school} />
-      {/* Not over a lesson opened from a link; it asks once that is closed. */}
-      <PinPrompt ready={!!query.data && !openLesson} />
-    </div>
+        </main>
+
+        {/* The open lesson follows the schedule, so homework added in the drawer shows up in it. */}
+        <LessonDrawer lesson={openLesson && (lessons.find((l) => l.id === openLesson.id) ?? openLesson)} accountId={account.id} own={!person} homework={account.role !== 'parent'} onClose={() => setOpenLesson(null)} onEditDetention={editDetention} />
+        <DetentionDialog
+          open={adding === 'form'}
+          onOpenChange={(o) => setAdding(o ? 'form' : 'no')}
+          accountId={account.id}
+          day={day}
+          times={layout.times}
+          subjects={editSubjects}
+          onAdded={setDay}
+          session={detentionSession}
+          picked={picked}
+          onPick={() => (setDraft(null), setAdding('picking'))}
+          editing={editing?.detention ?? null}
+        />
+        {picking && (
+          <div role="region" aria-label={t('addDetention')} className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none">
+            <div className="mx-auto flex max-w-lg items-center gap-2">
+              <p className="flex-1 text-sm" aria-live="polite">
+                {draft ? (
+                  <>
+                    <span className="font-medium first-letter:uppercase">{formatDay(draft.date, locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                    {' · '}
+                    {draft.from === draft.to ? t('period', { n: draft.from }) : `${t('period', { n: draft.from })} – ${t('period', { n: draft.to })}`}
+                  </>
+                ) : (
+                  t('detentionPickBar')
+                )}
+              </p>
+              <Button variant="ghost" className="h-10" onClick={() => setAdding('form')}>
+                {t('cancel')}
+              </Button>
+              <Button className="h-10" disabled={!draft} onClick={() => (setPicked(draft), setAdding('form'))}>
+                {t('detentionPickDone')}
+              </Button>
+            </div>
+          </div>
+        )}
+        <LinkDialog open={relinking} onOpenChange={setRelinking} initialSchool={account.school} />
+        {/* Not over a lesson opened from a link; it asks once that is closed. */}
+        <PinPrompt ready={!!query.data && !openLesson} />
+      </div>
+    </TeacherView.Provider>
   )
 }

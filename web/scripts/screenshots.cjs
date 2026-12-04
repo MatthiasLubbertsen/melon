@@ -173,6 +173,9 @@ async function main() {
     await page.getByRole('menuitem', { name: /Noor Bakker/ }).waitFor()
     await shot(`04-accounts-${theme}`)
     await page.getByRole('menuitem', { name: /Noor Bakker/ }).click()
+    // A teacher sees which class comes on each card, not their own name.
+    await page.locator('[data-lesson]:visible').first().waitFor()
+    await shot(`30-teacher-day-${theme}`)
 
     await page.getByRole('searchbox').fill('van')
     await page.getByRole('option').first().waitFor()

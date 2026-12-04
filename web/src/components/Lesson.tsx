@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRightLeft, Ban, ChevronDown, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
@@ -84,12 +84,26 @@ function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; h
   )
 }
 
+/**
+ * True while the schedule shown is a teacher's: their own as an employee, or
+ * one found through search. A teacher wants to see which class comes, not
+ * their own name, so the cards then show the groups instead.
+ */
+export const TeacherView = createContext(false)
+
+/** The line under a lesson's title: groups or teachers, and the rooms. */
+function useWhere(lesson: Lesson) {
+  const teacher = useContext(TeacherView)
+  const who = teacher ? lesson.groups.join(', ') : lesson.teachers.map((x) => x.name).join(', ')
+  return (teacher ? [who, lesson.locations.join(', ')] : [lesson.locations.join(', '), who]).filter(Boolean).join(' · ')
+}
+
 export function LessonCard({ lesson, isNow, onOpen }: { lesson: Lesson; isNow: boolean; onOpen: () => void }) {
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
   // A detention looks like a change: it is something extra you must not miss.
   const changed = lesson.status === 'changed' || lesson.type === 'detention'
-  const where = [lesson.locations.join(', '), lesson.teachers.map((x) => x.name).join(', ')].filter(Boolean).join(' · ')
+  const where = useWhere(lesson)
   return (
     <button
       type="button"
@@ -226,7 +240,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
 export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesson; detentions: Lesson[]; isNow: boolean; onOpen: (l: Lesson) => void }) {
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const where = [lesson.locations.join(', '), lesson.teachers.map((x) => x.name).join(', ')].filter(Boolean).join(' · ')
+  const where = useWhere(lesson)
   const half = 'grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:px-2.5 md:py-1.5'
   return (
     <div
