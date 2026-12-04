@@ -113,7 +113,7 @@ function NicknameDialog({ account, onClose, onSaved }: { account: Account | null
 
 function AccountsTab() {
   const { t } = useI18n()
-  const { accounts, reload, swap } = useSession()
+  const { session, accounts, reload, swap } = useSession()
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [linking, setLinking] = useState(false)
@@ -177,12 +177,14 @@ function AccountsTab() {
 
       <LoginSection />
 
-      <Section title={t('forgetTitle')} text={t('forgetText')}>
-        <Button variant="destructive" className="h-11 w-fit" onClick={() => setForgetting(true)}>
-          <Trash2 />
-          {t('forgetTitle')}
-        </Button>
-      </Section>
+      {!session.admin && (
+        <Section title={t('forgetTitle')} text={t('forgetText')}>
+          <Button variant="destructive" className="h-11 w-fit" onClick={() => setForgetting(true)}>
+            <Trash2 />
+            {t('forgetTitle')}
+          </Button>
+        </Section>
+      )}
 
       <LinkDialog open={linking} onOpenChange={setLinking} />
       <NicknameDialog key={naming?.id ?? ''} account={naming} onClose={() => setNaming(null)} onSaved={reload} />

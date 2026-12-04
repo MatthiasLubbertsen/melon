@@ -47,6 +47,14 @@ func TestAdmin(t *testing.T) {
 		t.Fatalf("demo teacher is not an admin: %v", body)
 	}
 
+	// An admin cannot erase their own profile, from the settings or the dashboard.
+	if code, _ := admin.do("DELETE", "/api/app/session", "", nil); code != 403 {
+		t.Fatalf("admin erased their own profile: %d", code)
+	}
+	if _, body := admin.do("GET", "/api/app/session", "", nil); data(t, body)["admin"] != true {
+		t.Fatal("admin lost their profile")
+	}
+
 	// A profile with only the demo student is not.
 	user := admin.fresh()
 	code, body := user.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
