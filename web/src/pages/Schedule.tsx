@@ -10,7 +10,7 @@ import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
 import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard } from '@/components/Lesson'
-import { detentionSlots, isDetention, layoutWeek, lineOf, spanOf, type Cell } from '@/lib/layoutWeek'
+import { detentionSlots, isDetention, layoutWeek, type Cell } from '@/lib/layoutWeek'
 import { LinkDialog } from '@/components/LinkForm'
 import { Logo } from '@/components/Logo'
 import { PeopleSearch } from '@/components/PeopleSearch'
@@ -31,8 +31,8 @@ const place = 'md:[grid-column:var(--c)] md:[grid-row:var(--r)/span_var(--s)] md
 // remounts it, and so does a trip to the admin dashboard or settings. It is
 // kept for the browser tab, and only for the calendar day it was picked on,
 // so tomorrow starts at today again.
-/** How tall (in rem) the row for a break of this length is: a short break stays a line, a lunch break is a gap. */
-const breakHeight = (minutes: number) => 0.75 + minutes * 0.1
+/** Minutes one grid line on the desktop week stands for. */
+const UNIT = 5
 
 /** Minutes since midnight as 13:05. */
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
@@ -195,14 +195,6 @@ export function Schedule() {
   const isNow = (l: Lesson) => new Date(l.start).getTime() <= now && now < new Date(l.end).getTime()
   const shortDays = useMemo(() => query.data?.data.shortDays ?? [], [query.data])
   const layout = useMemo(() => layoutWeek(byDay, days, shortDays), [byDay, days, shortDays])
-  // A lesson that runs shorter than its period usually does (a class meeting day) is drawn shorter, so the day looks shorter too.
-  const shrink = (c: Extract<Cell, { kind: 'lessons' }>) => {
-    const a = layout.times.get(c.from)
-    const b = layout.times.get(c.to)
-    if (!a || !b || c.groups.length + c.detentions.length !== 1) return 1
-    const usual = b.end - a.start
-    return usual > 0 ? Math.min(1, Math.max(0.6, (c.end - c.start) / usual)) : 1
-  }
   // Subjects a detention can be linked to: the ones on this week's schedule.
   const weekSubjects = useMemo(() => {
     const seen = new Map<string, string>()
@@ -237,11 +229,32 @@ export function Schedule() {
   // page has to keep scrolling and swiping to other days, so a tap picks a period (a second tap stretches
   // it to there) and a long press starts a drag, like moving an event in a calendar app.
   const slots = useMemo(() => detentionSlots(layout.times), [layout.times])
-  // A longer break gets more room: its row is as tall as the longest break any day has there.
-  const breakRow = (after: number) => {
-    const m = Math.max(0, ...[...layout.days.values()].flatMap((d) => d.breaks.filter((b) => b.after === after).map((b) => b.minutes)))
-    return m ? `minmax(${breakHeight(m)}rem,auto)` : 'auto'
-  }
+  // The desktop week is a time axis, like Zermelo: a line per 5 minutes, and every card starts and ends
+  // where its lesson does. A day with shorter lessons moves up and shows its own breaks.
+  const grid = useMemo(() => {
+    let lo = Infinity
+    let hi = -Infinity
+    const see = (a: number, b: number) => {
+      lo = Math.min(lo, a)
+      hi = Math.max(hi, b)
+    }
+    for (const dl of layout.days.values())
+      for (const c of dl.cells) {
+        const t = c.kind === 'lessons' ? { start: c.start, end: c.end } : slots.get(c.period)
+        if (t) see(t.start, t.end)
+      }
+    // While picking, the periods after the last lesson show too.
+    if (picking) for (const [p, t] of slots) if (p >= layout.first) see(t.start, t.end)
+    if (lo === Infinity) {
+      lo = 8 * 60 + 15
+      hi = lo + 250
+    }
+    lo = Math.floor(lo / UNIT) * UNIT
+    return { lo, rows: Math.max(50, Math.ceil((hi - lo) / UNIT)) }
+  }, [layout, slots, picking])
+  /** The grid line (below the day headers) a time starts on. */
+  const lineAt = (m: number) => Math.round((m - grid.lo) / UNIT) + 1
+  const spanBetween = (a: number, b: number) => Math.max(1, lineAt(b) - lineAt(a))
   const anchor = useRef<PickedPeriods | null>(null)
   /** A long press is dragging: the page holds still and a sideways move is no swipe. */
   const held = useRef(false)
@@ -563,10 +576,9 @@ export function Schedule() {
           {shortDays.includes(day) && <span className="ml-2 font-normal text-muted-foreground normal-case">· {t('shortDay')}</span>}
         </h1>
 
-        {/* One grid for the week on desktop: a column per day and a row per period, so the hours line up across days. */}
-        {/* Each period row grows to its own tallest card, with a floor so ordinary rows look the same. 1fr rows would all grow to the week's single tallest card. */}
+        {/* One grid for the week on desktop: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
         <div
-          style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: layout.rows }, (_, k) => (k % 2 === 0 ? 'minmax(5.25rem,auto)' : breakRow(layout.first + (k - 1) / 2)))].join(' ') } as CSSProperties}
+          style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.7rem,auto)')].join(' ') } as CSSProperties}
           className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
         >
           {days.map((d, i) => {
@@ -578,13 +590,13 @@ export function Schedule() {
               <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold [&_.lesson-time]:text-primary')}>
                 {loading ? (
                   [0, 1, 2, 3, 4].map((k) => (
-                    <div key={k} style={at(2 * k + 1)} className={place}>
+                    <div key={k} style={at(k * 10 + 1, 9)} className={place}>
                       <Skeleton className="h-[4.75rem] rounded-xl" />
                     </div>
                   ))
                 ) : ls.length === 0 && !picking ? (
                   !query.isError && (
-                    <div style={at(1, layout.rows)} className={place}>
+                    <div style={at(1, grid.rows)} className={place}>
                       <div className="grid place-items-center gap-1 rounded-xl border border-dashed px-4 py-10 text-center md:py-6">
                         <Logo className="text-3xl opacity-80" />
                         <p className="mt-2 font-medium">{t('noLessons')}</p>
@@ -594,20 +606,25 @@ export function Schedule() {
                   )
                 ) : (
                   <>
-                    {dl.cells.map((c) => {
+                    {dl.cells.map((c, ci) => {
                       const last = c.kind === 'free' ? c.period : c.to
                       const pause = dl.breaks.find((b) => b.after === last)
+                      // Where a cell sits on the time axis: lessons at their own times, a free period at the usual ones.
+                      const timeOf = (x: Cell | undefined) => (x ? (x.kind === 'lessons' ? { start: x.start, end: x.end } : slots.get(x.period)) : undefined)
+                      const mine = timeOf(c)
+                      const nextStart = timeOf(dl.cells[ci + 1])?.start
+                      const on = mine ? at(lineAt(mine.start), spanBetween(mine.start, mine.end)) : at(1)
                       return (
                         <Fragment key={c.kind === 'free' ? `free-${c.period}` : `${c.from}-${(c.groups[0]?.[0] ?? c.detentions[0]).id}`}>
                           {c.kind === 'free' ? (
-                            <div style={at(lineOf(layout, c.period))} {...pickable(d, c.period, c.period)} className={cn(place, pickable(d, c.period, c.period).className)}>
+                            <div style={on} {...pickable(d, c.period, c.period)} className={cn(place, pickable(d, c.period, c.period).className)}>
                               <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground">
                                 <span className="font-medium tabular-nums">{t('period', { n: c.period })}</span>
                                 <span>{t('free')}</span>
                               </div>
                             </div>
                           ) : (
-                            <div style={{ ...at(lineOf(layout, c.from), spanOf(c.from, c.to)), '--k': shrink(c) } as CSSProperties} {...pickable(d, c.from, c.to)} className={cn(place, pickable(d, c.from, c.to).className, 'grid gap-2', shrink(c) < 1 && 'content-start md:[&>*]:h-[calc(var(--k)*100%)] md:[&>*]:min-h-fit', c.groups.length + c.detentions.length > 1 && !(c.groups.length === 1 && c.groups[0].length === 1) && 'content-start')}>
+                            <div style={on} {...pickable(d, c.from, c.to)} className={cn(place, pickable(d, c.from, c.to).className, 'grid gap-2', c.groups.length + c.detentions.length > 1 && !(c.groups.length === 1 && c.groups[0].length === 1) && 'content-start')}>
                               {c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 && c.groups[0][0].status === 'cancelled' ? (
                                 // The lesson is cancelled and an appointment took its place: show the appointment, with the lesson behind an i.
                                 c.detentions.map((d) => <ReplacedCard key={d.id} appointment={d} cancelled={c.groups[0][0]} isNow={isNow(d)} onOpen={setOpenLesson} />)
@@ -625,8 +642,8 @@ export function Schedule() {
                             </div>
                           )}
                           {/* A break sits on the grid line between two periods. */}
-                          {pause && (
-                            <div style={{ ...at(lineOf(layout, last) + 1), '--bh': `${pause.minutes * 0.08}rem` } as CSSProperties} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground max-md:min-h-[var(--bh)]')}>
+                          {pause && mine && nextStart !== undefined && (
+                            <div style={{ ...at(lineAt(mine.end), spanBetween(mine.end, nextStart)), '--bh': `${pause.minutes * 0.08}rem` } as CSSProperties} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground max-md:min-h-[var(--bh)]')}>
                               <span aria-hidden="true" className="h-px flex-1 bg-border" />
                               {t('breakFor', { n: pause.minutes })}
                               <span aria-hidden="true" className="h-px flex-1 bg-border" />
@@ -641,7 +658,7 @@ export function Schedule() {
                         .filter((p) => p >= layout.first && p > Math.max(layout.first - 1, ...dl.cells.map((c) => (c.kind === 'free' ? c.period : c.to))))
                         .sort((a, b) => a - b)
                         .map((p) => (
-                          <div key={`pick-${p}`} style={at(lineOf(layout, p))} {...pickable(d, p, p)} className={cn(place, pickable(d, p, p).className)}>
+                          <div key={`pick-${p}`} style={at(lineAt(slots.get(p)!.start), spanBetween(slots.get(p)!.start, slots.get(p)!.end))} {...pickable(d, p, p)} className={cn(place, pickable(d, p, p).className)}>
                             <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground">
                               <span className="font-medium tabular-nums">{t('period', { n: p })}</span>
                               <span className="tabular-nums">
@@ -651,7 +668,7 @@ export function Schedule() {
                           </div>
                         ))}
                     {dl.unplaced.map((g, k) => (
-                      <div key={g[0].id} style={at(layout.rows + 1 + k)} className={place}>
+                      <div key={g[0].id} style={at(grid.rows + 1 + k)} className={place}>
                         {lessonGroup(g)}
                       </div>
                     ))}
