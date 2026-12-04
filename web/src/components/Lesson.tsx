@@ -111,7 +111,7 @@ export function LessonCard({ lesson, isNow, onOpen }: { lesson: Lesson; isNow: b
             <span className="text-xl font-semibold tabular-nums">{t('periodNumber', { n: lesson.period.from })}</span>
           </span>
         )}
-        <span className={cn('text-[0.7rem] leading-tight text-muted-foreground tabular-nums', lesson.period && 'mt-1.5')}>
+        <span className={cn('lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums', lesson.period && 'mt-1.5')}>
           {formatTime(lesson.start, locale)}
           <br />
           {formatTime(lesson.end, locale)}
@@ -186,7 +186,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
         )}
       >
         <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
-        <span className="flex w-11 shrink-0 flex-col items-center justify-center text-center text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
+        <span className="flex w-11 shrink-0 flex-col items-center justify-center text-center lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
           {formatTime(new Date(start).toISOString(), locale)}
           <br />
           {formatTime(new Date(end).toISOString(), locale)}
@@ -242,7 +242,7 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
             <span className="text-xl font-semibold tabular-nums">{t('periodNumber', { n: lesson.period.from })}</span>
           </span>
         )}
-        <span className={cn('text-[0.7rem] leading-tight text-muted-foreground tabular-nums', lesson.period && 'mt-1.5')}>
+        <span className={cn('lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums', lesson.period && 'mt-1.5')}>
           {formatTime(lesson.start, locale)}
           <br />
           {formatTime(lesson.end, locale)}
