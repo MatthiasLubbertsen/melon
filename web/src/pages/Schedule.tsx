@@ -10,7 +10,7 @@ import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
 import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard } from '@/components/Lesson'
-import { detentionSlots, isDetention, layoutWeek, lineOf, spanOf } from '@/lib/layoutWeek'
+import { detentionSlots, isDetention, layoutWeek, lineOf, spanOf, type Cell } from '@/lib/layoutWeek'
 import { LinkDialog } from '@/components/LinkForm'
 import { Logo } from '@/components/Logo'
 import { PeopleSearch } from '@/components/PeopleSearch'
@@ -195,6 +195,14 @@ export function Schedule() {
   const isNow = (l: Lesson) => new Date(l.start).getTime() <= now && now < new Date(l.end).getTime()
   const shortDays = useMemo(() => query.data?.data.shortDays ?? [], [query.data])
   const layout = useMemo(() => layoutWeek(byDay, days, shortDays), [byDay, days, shortDays])
+  // A lesson that runs shorter than its period usually does (a class meeting day) is drawn shorter, so the day looks shorter too.
+  const shrink = (c: Extract<Cell, { kind: 'lessons' }>) => {
+    const a = layout.times.get(c.from)
+    const b = layout.times.get(c.to)
+    if (!a || !b || c.groups.length + c.detentions.length !== 1) return 1
+    const usual = b.end - a.start
+    return usual > 0 ? Math.min(1, Math.max(0.6, (c.end - c.start) / usual)) : 1
+  }
   // Subjects a detention can be linked to: the ones on this week's schedule.
   const weekSubjects = useMemo(() => {
     const seen = new Map<string, string>()
@@ -599,7 +607,7 @@ export function Schedule() {
                               </div>
                             </div>
                           ) : (
-                            <div style={at(lineOf(layout, c.from), spanOf(c.from, c.to))} {...pickable(d, c.from, c.to)} className={cn(place, pickable(d, c.from, c.to).className, 'grid gap-2', c.groups.length + c.detentions.length > 1 && !(c.groups.length === 1 && c.groups[0].length === 1) && 'content-start')}>
+                            <div style={{ ...at(lineOf(layout, c.from), spanOf(c.from, c.to)), '--k': shrink(c) } as CSSProperties} {...pickable(d, c.from, c.to)} className={cn(place, pickable(d, c.from, c.to).className, 'grid gap-2', shrink(c) < 1 && 'content-start md:[&>*]:h-[calc(var(--k)*100%)] md:[&>*]:min-h-fit', c.groups.length + c.detentions.length > 1 && !(c.groups.length === 1 && c.groups[0].length === 1) && 'content-start')}>
                               {c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 && c.groups[0][0].status === 'cancelled' ? (
                                 // The lesson is cancelled and an appointment took its place: show the appointment, with the lesson behind an i.
                                 c.detentions.map((d) => <ReplacedCard key={d.id} appointment={d} cancelled={c.groups[0][0]} isNow={isNow(d)} onOpen={setOpenLesson} />)
