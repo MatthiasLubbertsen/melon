@@ -181,8 +181,8 @@ function SignupsChart({ data }: { data: AdminOverview }) {
   const { t } = useI18n()
   const f = useFormat()
   const series = useMemo(() => {
-    const out: { day: string; n: number; total: number }[] = []
-    for (const s of data.signups) out.push({ day: s.day, n: s.count, total: (out[out.length - 1]?.total ?? 0) + s.count })
+    const out: { day: string; n: number; gone: number; total: number }[] = []
+    for (const s of data.signups) out.push({ day: s.day, n: s.count, gone: s.deleted, total: (out[out.length - 1]?.total ?? 0) + s.count - s.deleted })
     return out
   }, [data.signups])
   const [hover, setHover] = useState<number | null>(null)
@@ -199,7 +199,7 @@ function SignupsChart({ data }: { data: AdminOverview }) {
     <Section title={t('signupsTitle')} text={t('signupsText')}>
       <p className="flex flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
         <span className="font-medium first-letter:uppercase">{f.dayOnly(shown.day)}</span>
-        <span className="text-muted-foreground">{t('signupsTip', { total: f.n(shown.total), n: f.n(shown.n) })}</span>
+        <span className="text-muted-foreground">{t(shown.gone > 0 ? 'signupsTipGone' : 'signupsTip', { total: f.n(shown.total), n: f.n(shown.n), gone: f.n(shown.gone) })}</span>
       </p>
       <div className="relative" onMouseLeave={() => setHover(null)}>
         <span className="pointer-events-none absolute top-0 right-0 -translate-y-full pb-0.5 text-[11px] text-muted-foreground tabular-nums">{f.n(max)}</span>
@@ -226,6 +226,7 @@ function SignupsChart({ data }: { data: AdminOverview }) {
           <tr>
             <th>{t('colDay')}</th>
             <th>{t('colNew')}</th>
+            <th>{t('colDeleted')}</th>
             <th>{t('colTotal')}</th>
           </tr>
         </thead>
@@ -234,6 +235,7 @@ function SignupsChart({ data }: { data: AdminOverview }) {
             <tr key={s.day}>
               <td>{s.day}</td>
               <td>{s.n}</td>
+              <td>{s.gone}</td>
               <td>{s.total}</td>
             </tr>
           ))}

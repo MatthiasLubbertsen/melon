@@ -219,26 +219,41 @@ func (s *Server) overview(ctx context.Context, l string) (map[string]any, error)
 	}, nil
 }
 
-// signupSeries is new profiles per local day, from the first one to today.
+// signupSeries is new and deleted profiles per local day, from the first
+// profile ever made to today. A deleted profile counts as new on the day it
+// was made and as deleted on the day it went, so the line follows the real
+// number of profiles.
 func (s *Server) signupSeries(ctx context.Context) ([]map[string]any, error) {
 	times, err := s.Store.SignupTimes(ctx)
 	if err != nil {
 		return nil, err
 	}
+	gone, err := s.Store.DeletedProfiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range gone {
+		times = append(times, g.Created)
+	}
 	out := []map[string]any{}
 	if len(times) == 0 {
 		return out, nil
 	}
+	sort.Slice(times, func(i, j int) bool { return times[i] < times[j] })
 	perDay := map[string]int{}
 	for _, t := range times {
 		perDay[time.Unix(t, 0).In(s.Core.Loc).Format(time.DateOnly)]++
+	}
+	deletedPerDay := map[string]int{}
+	for _, g := range gone {
+		deletedPerDay[time.Unix(g.Removed, 0).In(s.Core.Loc).Format(time.DateOnly)]++
 	}
 	today := s.Core.Today().Format(time.DateOnly)
 	d := time.Unix(times[0], 0).In(s.Core.Loc)
 	d = time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, s.Core.Loc)
 	for ; d.Format(time.DateOnly) <= today; d = d.AddDate(0, 0, 1) {
 		day := d.Format(time.DateOnly)
-		out = append(out, map[string]any{"day": day, "count": perDay[day]})
+		out = append(out, map[string]any{"day": day, "count": perDay[day], "deleted": deletedPerDay[day]})
 	}
 	return out, nil
 }
@@ -491,7 +506,7 @@ func (s *Server) handleAdminDeleteProfile(w http.ResponseWriter, r *http.Request
 		writeErr(w, core.Errf(http.StatusBadRequest, "invalid_request", "Admins cannot delete their own profile."))
 		return
 	}
-	if err := s.Store.DeleteUser(r.Context(), target.ID); err != nil {
+	if err := s.Store.RemoveUser(r.Context(), target.ID); err != nil {
 		writeErr(w, err)
 		return
 	}

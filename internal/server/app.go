@@ -74,7 +74,7 @@ func (s *Server) handleForget(w http.ResponseWriter, r *http.Request, p core.Pri
 		return
 	}
 	accounts, _ := s.Core.Accounts(r.Context(), p)
-	if err := s.Store.DeleteUser(r.Context(), p.UserID); err != nil {
+	if err := s.Store.RemoveUser(r.Context(), p.UserID); err != nil {
 		writeErr(w, err)
 		return
 	}

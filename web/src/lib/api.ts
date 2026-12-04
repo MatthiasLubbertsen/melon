@@ -161,7 +161,7 @@ export type Planner = {
   days: { day: string; homework: number; detentions: number }[]
 }
 export type AdminOverview = {
-  signups: { day: string; count: number }[]
+  signups: { day: string; count: number; deleted: number }[]
   activity: { days: { day: string; users: number }[]; heat: number[][] }
   stats: AdminStats
   totals: { requests: number; lessons: number }
