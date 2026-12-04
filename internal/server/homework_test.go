@@ -287,3 +287,62 @@ func TestCalendarFeedHomework(t *testing.T) {
 		t.Fatalf("done homework not marked:\n%s", ev)
 	}
 }
+
+func TestCalendarFeedTeacherGroups(t *testing.T) {
+	c := setup(t)
+	_, body := c.do("POST", "/api/app/demo", "", map[string]any{})
+	student, teacher := ids(t, body)
+	summaries := func(account string) []string {
+		t.Helper()
+		_, body := c.do("POST", "/api/app/accounts/"+account+"/calendar", "", map[string]any{})
+		res, err := http.Get(body["data"].(map[string]any)["url"].(string))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		var out []string
+		for _, l := range strings.Split(strings.ReplaceAll(string(b), "\r\n ", ""), "\r\n") {
+			if strings.HasPrefix(l, "SUMMARY:") {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	groups := func(account string) []string {
+		t.Helper()
+		_, body := c.do("GET", "/api/v1/accounts/"+account+"/schedule?from=today&to="+time.Now().AddDate(0, 0, 13).Format(time.DateOnly), "", nil)
+		var out []string
+		for _, l := range body["data"].(map[string]any)["lessons"].([]any) {
+			m := l.(map[string]any)
+			if m["status"] != "cancelled" && len(m["groups"].([]any)) > 0 {
+				out = append(out, m["groups"].([]any)[0].(string))
+			}
+		}
+		return out
+	}
+
+	g := groups(teacher)
+	if len(g) == 0 {
+		t.Skip("no teacher lessons in the next two weeks")
+	}
+	found := false
+	for _, s := range summaries(teacher) {
+		if strings.Contains(s, " · "+g[0]) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("teacher feed titles lack group %q: %v", g[0], summaries(teacher))
+	}
+
+	// A student's feed keeps the short title: subject and room.
+	for _, sg := range groups(student) {
+		for _, s := range summaries(student) {
+			if strings.Contains(s, " · "+sg+" · ") {
+				t.Fatalf("student feed title has a group: %s", s)
+			}
+		}
+		break
+	}
+}

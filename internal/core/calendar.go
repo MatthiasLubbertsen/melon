@@ -87,6 +87,11 @@ func (s *Service) CalendarFeed(ctx context.Context, token, lang, base string) (s
 			continue
 		}
 		summary := l.Title
+		// A teacher wants to see which class comes without opening the
+		// event, so their feed puts the groups in the title too.
+		if a.Role == "employee" && len(l.Groups) > 0 {
+			summary += " · " + strings.Join(l.Groups, ", ")
+		}
 		if len(l.Locations) > 0 {
 			summary += " · " + strings.Join(l.Locations, ", ")
 		}
