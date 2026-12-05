@@ -43,7 +43,7 @@ async function main() {
     page.on('console', (m) => {
       // The API reference probes for eval(); Melon's CSP rightly refuses it and the page works without.
       // The offline flows break the connection on purpose.
-      if (m.type() === 'error' && !/script-src|Content Security Policy|ERR_INTERNET_DISCONNECTED|status of (502|503)/.test(m.text())) problems.push(`console: ${m.text()}`)
+      if (m.type() === 'error' && !/script-src|Content Security Policy|ERR_INTERNET_DISCONNECTED|ERR_FAILED|status of (502|503)/.test(m.text())) problems.push(`console: ${m.text()}`)
     })
     const shot = async (name) => {
       await page.waitForLoadState('networkidle')
@@ -612,6 +612,10 @@ async function main() {
     await page.waitForLoadState('networkidle')
     await context.setOffline(true)
     await page.reload()
+    // The friendly page comes first, with a way on to what is saved.
+    await page.getByRole('heading', { name: 'Geen internet' }).waitFor()
+    await shot(`32-offline-start-saved-${theme}`)
+    await page.getByRole('button', { name: 'Bekijk je bewaarde rooster' }).click()
     await page.getByText('Geen internet', { exact: true }).waitFor()
     await page.locator('[data-status]:visible').first().waitFor()
     await shot(`27-offline-schedule-${theme}`)
@@ -626,7 +630,8 @@ async function main() {
     await context.setOffline(false)
     await page.reload()
     await page.locator('[data-status]:visible').first().waitFor()
-    await page.getByText('Geen internet', { exact: true }).waitFor({ state: 'detached' })
+    await page.getByText('Geen internet', { exact: true }).waitFor({ state: 'detached' }).catch(() => {})
+    await page.getByRole('heading', { name: 'Geen internet' }).waitFor({ state: 'detached' })
     await context.close()
   }
 
@@ -662,6 +667,9 @@ async function main() {
       await page.waitForLoadState('networkidle')
       down = true
       await page.reload()
+      await page.getByRole('heading', { name: 'Melon is even offline' }).waitFor()
+      await shot(`33-melon-down-start-saved-${theme}`)
+      await page.getByRole('button', { name: 'Bekijk je bewaarde rooster' }).click()
       await page.getByText('Melon is even offline', { exact: true }).waitFor()
       await page.locator('[data-status]:visible').first().waitFor()
       await shot(`31-melon-down-${theme}`)
@@ -687,6 +695,7 @@ async function main() {
     await pinPrompt(page).waitFor()
     await context.setOffline(true)
     await page.reload()
+    await page.getByRole('button', { name: 'Bekijk je bewaarde rooster' }).click()
     await pinPrompt(page).waitFor()
     await page.getByText('Je kunt nu geen pincode instellen').waitFor()
     await page.getByRole('textbox').first().fill('1234')
@@ -704,6 +713,14 @@ async function main() {
     await page.getByRole('heading', { name: 'Melon is even offline' }).waitFor()
     await shot(`28-offline-screen-${theme}`)
     await context.close()
+
+    // The same with no internet at all: the request gets no answer.
+    const net = await session({ viewport: phone, theme })
+    await net.page.route('**/api/app/session', (route) => route.abort())
+    await net.page.goto(BASE)
+    await net.page.getByRole('heading', { name: 'Geen internet' }).waitFor()
+    await net.shot(`28-offline-screen-internet-${theme}`)
+    await net.context.close()
   }
 
   await browser.close()

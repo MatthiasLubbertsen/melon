@@ -114,6 +114,8 @@ export type Session = {
   impersonating: boolean
   /** The last release note this profile was shown: null if it never recorded one, '' if it has nothing to catch up on. */
   releasesSeen: string | null
+  /** Client side only: set when this is the copy saved on this device because Melon could not be reached (ms it was saved). */
+  cachedAt?: number
 }
 
 // ---- admin ----
@@ -290,7 +292,7 @@ const qs = (params: Record<string, string | boolean | undefined>) => {
 }
 
 export const api = {
-  session: () => data(request<Session>('GET', '/api/app/session')),
+  session: () => request<Session>('GET', '/api/app/session').then((r) => (r.meta.cachedAt ? { ...r.data, cachedAt: r.meta.cachedAt } : r.data)),
   forget: () => data(request<void>('DELETE', '/api/app/session')),
   signIn: (userId: string, pin: string) => data(request<Session>('POST', '/api/app/login', { userId, pin })),
   signOut: () => data(request<void>('POST', '/api/app/logout', {})),
