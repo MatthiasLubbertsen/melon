@@ -157,7 +157,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: one writer; keeps things simple and safe.
-	if _, err := db.Exec(schema + feedbackSchema + homeworkSchema + weekPlanSchema + detentionSchema + peopleSchema + deletedSchema); err != nil {
+	if _, err := db.Exec(schema + feedbackSchema + homeworkSchema + weekPlanSchema + detentionSchema + peopleSchema + deletedSchema + analyticsSchema); err != nil {
 		return nil, err
 	}
 	for _, c := range columns {
@@ -831,6 +831,7 @@ func (s *Store) Sweep(ctx context.Context) {
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, n)
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM oauth_codes WHERE expires_at <= ?`, n)
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM oauth_tokens WHERE expires_at <= ?`, n)
+	_ = s.SweepVisits(ctx, n-VisitRetention)
 	_, _ = s.db.ExecContext(ctx, `DELETE FROM oauth_grants WHERE created_at < ? AND id NOT IN (SELECT grant_id FROM oauth_tokens) AND id NOT IN (SELECT grant_id FROM oauth_codes)`, n-600)
 }
 

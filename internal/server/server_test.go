@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/core"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/store"
@@ -54,7 +55,7 @@ func (c client) do(method, path, bearer string, body any) (int, map[string]any) 
 func setup(t *testing.T) client { t.Helper(); return setupAdmins(t, "") }
 
 // setupAdmins starts a demo server with MELON_ADMINS set to admins.
-func setupAdmins(t *testing.T, admins string) client {
+func setupAdmins(t *testing.T, admins string, opts ...func(*Server)) client {
 	t.Helper()
 	adm, err := ParseAdmins(admins, "")
 	if err != nil {
@@ -68,8 +69,11 @@ func setupAdmins(t *testing.T, admins string) client {
 	t.Cleanup(func() { db.Close() })
 	box, _ := secret.NewBox([]byte("test-secret-test-secret"))
 	loc, _ := time.LoadLocation("Europe/Amsterdam")
-	svc := &core.Service{Store: db, Up: zermelo.Router{Real: zermelo.Demo{Loc: loc}, Demo: zermelo.Demo{Loc: loc}}, Cache: zermelo.NewCache(), Box: box, Loc: loc, Demo: true, Usage: core.NewUsage()}
+	svc := &core.Service{Store: db, Up: zermelo.Router{Real: zermelo.Demo{Loc: loc}, Demo: zermelo.Demo{Loc: loc}}, Cache: zermelo.NewCache(), Box: box, Loc: loc, Demo: true, Usage: core.NewUsage(), Analytics: analytics.New()}
 	srv := &Server{Core: svc, Store: db, Demo: true, Version: "test", Admins: adm, Static: fstest.MapFS{"index.html": {Data: []byte("app")}}}
+	for _, o := range opts {
+		o(srv)
+	}
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	jar, _ := cookiejar.New(nil)

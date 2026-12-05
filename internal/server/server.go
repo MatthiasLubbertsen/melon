@@ -39,7 +39,10 @@ type Server struct {
 	// empty it is derived per request.
 	PublicURL  string
 	TrustProxy bool
-	Demo       bool
+	// CountryHeader names the request header a proxy puts the visitor's
+	// country in (MELON_COUNTRY_HEADER), on top of the common ones.
+	CountryHeader string
+	Demo          bool
 	// DefaultSchool prefills the school field when linking; users can change it.
 	DefaultSchool string
 	Version       string
@@ -104,6 +107,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/app/logout", s.sessionOnly(s.handleSignOut))
 	mux.HandleFunc("PUT /api/app/pin", s.sessionOnly(s.handleSetPIN))
 	mux.HandleFunc("PUT /api/app/releases/seen", s.sessionOnly(s.handleReleasesSeen))
+	mux.HandleFunc("POST /api/app/track", s.handleTrack)
 	mux.HandleFunc("DELETE /api/app/pin", s.sessionOnly(s.handleClearPIN))
 	mux.HandleFunc("POST /api/app/accounts", s.handleLink)
 	mux.HandleFunc("POST /api/app/demo", s.handleDemo)
@@ -222,11 +226,15 @@ func (s *Server) janitor() {
 	}
 }
 
-// flushUsage moves the schedule counters to the database once a minute.
+// flushUsage moves the schedule counters and the statistics to the database
+// once a minute.
 func (s *Server) flushUsage() {
 	for range time.Tick(time.Minute) {
 		if err := s.Core.Usage.Flush(context.Background(), s.Store); err != nil {
 			slog.Warn("cannot save usage counters", "err", err)
+		}
+		if err := s.Core.Analytics.Flush(context.Background(), s.Store); err != nil {
+			slog.Warn("cannot save statistics", "err", err)
 		}
 	}
 }

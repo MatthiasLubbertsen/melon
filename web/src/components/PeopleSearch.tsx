@@ -5,6 +5,7 @@ import { Avatar } from '@/components/bits'
 import { api, type Person } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
 import { useI18n } from '@/lib/i18n'
+import { trackEvent } from '@/lib/track'
 
 /** Search bar for accounts that can see other people's schedules. */
 export function PeopleSearch({ accountId, onPick }: { accountId: string; onPick: (p: Person) => void }) {
@@ -21,6 +22,7 @@ export function PeopleSearch({ accountId, onPick }: { accountId: string; onPick:
   const show = open && text.trim().length >= 2
 
   const pick = (p: Person) => {
+    trackEvent('search', 'people')
     onPick(p)
     setText('')
     setOpen(false)

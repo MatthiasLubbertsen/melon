@@ -8,6 +8,7 @@ import { releases, type Release } from '@/content/releases'
 import { api, type Session } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { useSession } from '@/lib/session'
+import { trackEvent } from '@/lib/track'
 
 /** What a profile from before release notes existed gets to see once. */
 const FIRST_TIME = 3
@@ -80,6 +81,7 @@ export function ReleaseNotes() {
     if (pathname !== '/') return
     setNotes(list)
     setOpen(true)
+    trackEvent('release', '')
   }, [active, session.impersonating, seen, newest, pathname, open, markSeen])
 
   const close = () => {

@@ -22,8 +22,8 @@ Een pincode is kort, dus Melon beschermt tegen raden: na vijf foute pogingen kan
 - **Je Zermelo-token** wordt versleuteld opgeslagen (AES-256-GCM) en gaat nooit naar je browser, de API of apps. Alleen een beheerder kan het inzien als die je helpt (zie hieronder).
 - **Pincodes, sessies, API-sleutels en app-koppelingen** worden alleen als hash bewaard. Een API-sleutel zie je één keer; Melon kan hem daarna zelf ook niet meer laten zien.
 - **Agenda-links** bevatten een geheime code. Je kunt een nieuwe aanmaken, dan werkt de oude niet meer.
-- **Geen tracking.** Melon gebruikt geen advertenties of analysediensten en zet alleen een cookie om je ingelogd te houden. Je taal en je laatst gekozen account onthoudt je eigen browser.
-- **Gebruik wordt alleen opgeteld.** Melon telt per dag hoeveel roosters er via de app, de API, apps en agenda's zijn opgevraagd, niet wie dat deed. Je IP-adres wordt alleen kort in het geheugen gebruikt om misbruik af te remmen, en niet opgeslagen.
+- **Geen tracking.** Melon gebruikt geen advertenties of externe analysediensten en zet alleen een cookie om je ingelogd te houden. Je taal en je laatst gekozen account onthoudt je eigen browser.
+- **Gebruik wordt alleen opgeteld.** Melon telt per dag hoeveel roosters er via de app, de API, apps en agenda's zijn opgevraagd, niet wie dat deed. Zodat beheerders kunnen zien hoe Melon gebruikt wordt, telt het ook welke pagina's worden geopend, wat voor apparaat, browser en land een bezoek heeft, hoe lang het duurt en hoe vaak dingen als huiswerk of zoeken worden gebruikt. Een bezoek is een willekeurig nummer dat je browser vergeet als je het tabblad sluit. Het wordt nooit aan je profiel gekoppeld en je IP-adres en browsergegevens worden niet opgeslagen, alleen wat eruit is gelezen ("telefoon", "Chrome", "Nederland"). Losse bezoeken worden na 90 dagen verwijderd. Als je browser Niet volgen aanzet, wordt er niets geteld. Je IP-adres wordt alleen kort in het geheugen gebruikt om misbruik af te remmen, en niet opgeslagen.
 
 ### Wat beheerders kunnen zien
 

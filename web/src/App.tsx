@@ -9,6 +9,7 @@ import { Logo } from '@/components/Logo'
 import { ReleaseNotes } from '@/components/ReleaseNotes'
 import { I18nProvider } from '@/lib/i18n'
 import { SessionProvider, useSession } from '@/lib/session'
+import { trackPage, type Page } from '@/lib/track'
 import { Consent } from '@/pages/Consent'
 import { Schedule } from '@/pages/Schedule'
 import { Settings } from '@/pages/Settings'
@@ -39,6 +40,17 @@ function ScrollToTop() {
   useEffect(() => {
     if (type !== 'POP') window.scrollTo(0, 0)
   }, [pathname, type])
+  return null
+}
+
+/** Tells Melon's own statistics which screen is showing. The admin dashboard is left out. */
+function PageTracker() {
+  const { pathname } = useLocation()
+  const { active } = useSession()
+  const page: Page | null = { '/': active ? 'schedule' : 'welcome', '/settings': 'settings', '/docs': 'docs', '/info': 'info', '/oauth/authorize': 'consent' }[pathname] as Page | undefined ?? null
+  useEffect(() => {
+    if (page) trackPage(page)
+  }, [page])
   return null
 }
 
@@ -81,6 +93,7 @@ export default function App() {
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>
+              <PageTracker />
               <ImpersonationBar />
               <FeedbackButton />
               <ReleaseNotes />

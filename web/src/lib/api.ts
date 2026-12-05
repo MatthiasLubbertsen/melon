@@ -176,6 +176,29 @@ export type AdminOverview = {
   unreadFeedback: number
   planner: Planner
 }
+export type Labelled = { key: string; n: number }
+export type AdminAnalytics = {
+  since: string
+  today: string
+  totals: { views: number; visits: number; pages: number; avgSecs: number; medianSecs: number }
+  series: { day: string; views: number; visits: number }[]
+  pages: Labelled[]
+  /** "" is direct, "~" is everything that did not make the list. */
+  referrers: Labelled[]
+  /** ISO 3166-1 alpha-2; "" is unknown. */
+  countries: Labelled[]
+  devices: Labelled[]
+  browsers: Labelled[]
+  systems: Labelled[]
+  /** Visits per length bar, shortest first. */
+  lengths: number[]
+  events: { name: string; total: number; details: Labelled[]; days: number[] }[]
+  /** Weekday (Monday first) by hour, last 4 weeks. */
+  heat: { profiles: number[][]; visits: number[][]; views: number[][] }
+  /** Unix seconds of the first counted view, 0 when there is none. */
+  countingSince: number
+  retentionDays: number
+}
 export type FeedbackKind = 'idea' | 'bug'
 export type FeedbackSummary = {
   id: string
@@ -347,6 +370,7 @@ export const api = {
   },
 
   admin: {
+    analytics: () => data(request<AdminAnalytics>('GET', '/api/app/admin/analytics')),
     overview: (lang?: string) => data(request<AdminOverview>('GET', `/api/app/admin/overview${qs({ lang })}`)),
     feedback: (status?: 'open' | 'closed') => data(request<FeedbackSummary[]>('GET', `/api/app/admin/feedback${qs({ status })}`)),
     feedbackThread: (id: string) => data(request<FeedbackThread>('GET', `/api/app/admin/feedback/${id}`)),

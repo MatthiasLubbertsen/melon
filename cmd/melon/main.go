@@ -15,6 +15,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/matthiaslubbertsen/melon/api"
+	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/core"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/server"
@@ -99,12 +100,13 @@ func run() error {
 	if demo {
 		up.Demo = zermelo.Demo{Loc: loc}
 	}
-	svc := &core.Service{Store: db, Up: up, Cache: zermelo.NewCache(), Box: box, Loc: loc, Demo: demo, Usage: core.NewUsage()}
+	svc := &core.Service{Store: db, Up: up, Cache: zermelo.NewCache(), Box: box, Loc: loc, Demo: demo, Usage: core.NewUsage(), Analytics: analytics.New()}
 	srv := &server.Server{
 		Core: svc, Store: db,
-		PublicURL:  strings.TrimRight(env("MELON_PUBLIC_URL", ""), "/"),
-		TrustProxy: truthy("MELON_TRUST_PROXY"),
-		Demo:       demo, Version: version, DefaultSchool: defaultSchool, Admins: admins,
+		PublicURL:     strings.TrimRight(env("MELON_PUBLIC_URL", ""), "/"),
+		TrustProxy:    truthy("MELON_TRUST_PROXY"),
+		CountryHeader: env("MELON_COUNTRY_HEADER", ""),
+		Demo:          demo, Version: version, DefaultSchool: defaultSchool, Admins: admins,
 		Static: web.Dist(), OpenAPI: api.OpenAPI,
 	}
 	httpServer := &http.Server{
@@ -126,5 +128,8 @@ func run() error {
 		return err
 	}
 	// Keep the last minute of usage counts.
+	if err := svc.Analytics.Flush(context.Background(), db); err != nil {
+		slog.Warn("cannot save statistics", "err", err)
+	}
 	return svc.Usage.Flush(context.Background(), db)
 }
