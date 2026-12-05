@@ -13,7 +13,7 @@ import (
 )
 
 // The Statistics tab of the admin dashboard: the last 30 days of page views,
-// visits and events, and who the visitors are (device, browser, country,
+// visits and events, and who the visitors are (device, browser,
 // where they came from). See track.go for what is counted and what is not.
 
 const analyticsDays = 30
@@ -122,7 +122,7 @@ func (s *Server) analytics(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	by := map[string][]store.Count{}
-	for _, col := range []string{"referrer", "country", "device", "browser", "os"} {
+	for _, col := range []string{"referrer", "device", "browser", "os"} {
 		if by[col], err = s.Store.VisitsBy(ctx, col, since); err != nil {
 			return nil, err
 		}
@@ -160,6 +160,22 @@ func (s *Server) analytics(ctx context.Context) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	reach, err := s.Store.SchoolReach(ctx, time.Now().AddDate(0, 0, -analyticsDays).Unix())
+	if err != nil {
+		return nil, err
+	}
+	placed, err := s.Store.SchoolPlaces(ctx)
+	if err != nil {
+		return nil, err
+	}
+	schools := []map[string]any{}
+	for _, r := range reach {
+		ps := placed[r.School]
+		if ps == nil {
+			ps = []store.SchoolPlace{}
+		}
+		schools = append(schools, map[string]any{"school": r.School, "profiles": r.Profiles, "active": r.Active, "places": ps})
+	}
 	oldest, err := s.Store.OldestView(ctx)
 	if err != nil {
 		return nil, err
@@ -171,13 +187,19 @@ func (s *Server) analytics(ctx context.Context) (map[string]any, error) {
 			"views": totalViews, "visits": visits, "pages": visitPages,
 			"avgSecs": avg, "medianSecs": median,
 		},
-		"series":      series,
+		"series": series,
+		// Profiles that opened Melon per day. Unlike visits this reaches back
+		// as far as profiles have been recorded.
+		"profileDays": profiles["days"],
 		"pages":       topPages,
 		"referrers":   top(by["referrer"], 8),
-		"countries":   top(by["country"], 300),
 		"devices":     top(by["device"], 5),
 		"browsers":    top(by["browser"], 6),
 		"systems":     top(by["os"], 6),
+		// Where Melon is used: per school, its profiles and how many opened
+		// Melon in the window, and the places an admin put it in. Both come
+		// from the profiles, so the map covers the whole history.
+		"schools":     schools,
 		"lengths":     bars,
 		"lengthEdges": lengthBuckets,
 		"events":      events,

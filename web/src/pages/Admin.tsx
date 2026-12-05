@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, BookOpen, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChartColumn, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, LayoutDashboard, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Tags, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImportPeople } from '@/components/ImportPeople'
 import { Button } from '@/components/ui/button'
@@ -1316,6 +1316,17 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   )
 }
 
+/** A tab that shows only its icon on a phone, with the name once it is the open one, so five of them always fit. */
+function AdminTab({ value, icon: Icon, label, children }: { value: string; icon: LucideIcon; label: string; children?: ReactNode }) {
+  return (
+    <TabsTrigger value={value} aria-label={label} className="group/tab min-w-0 flex-none gap-1.5 px-3 data-active:flex-1 sm:flex-1 sm:px-2">
+      <Icon className="size-4 sm:hidden" aria-hidden="true" />
+      <span className="hidden truncate group-data-active/tab:inline sm:inline">{label}</span>
+      {children}
+    </TabsTrigger>
+  )
+}
+
 export default function Admin() {
   const { t } = useI18n()
   const { session } = useSession()
@@ -1340,14 +1351,13 @@ export default function Admin() {
       </header>
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
         <TabsList className="h-11 w-full">
-          <TabsTrigger value="overview">{t('tabOverview')}</TabsTrigger>
-          <TabsTrigger value="stats">{t('tabStats')}</TabsTrigger>
-          <TabsTrigger value="users">{t('tabUsers')}</TabsTrigger>
-          <TabsTrigger value="names">{t('tabNames')}</TabsTrigger>
-          <TabsTrigger value="feedback">
-            {t('tabFeedback')}
-            {unread > 0 && <span className="ml-1 grid h-5 min-w-5 place-items-center rounded-full bg-watermelon px-1 text-xs font-semibold text-white tabular-nums">{unread}</span>}
-          </TabsTrigger>
+          <AdminTab value="overview" icon={LayoutDashboard} label={t('tabOverview')} />
+          <AdminTab value="stats" icon={ChartColumn} label={t('tabStats')} />
+          <AdminTab value="users" icon={Users} label={t('tabUsers')} />
+          <AdminTab value="names" icon={Tags} label={t('tabNames')} />
+          <AdminTab value="feedback" icon={MessageSquare} label={t('tabFeedback')}>
+            {unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-watermelon px-1 text-xs font-semibold text-white tabular-nums">{unread}</span>}
+          </AdminTab>
         </TabsList>
         <TabsContent value="overview" className="grid gap-4">
           <OverviewTab />

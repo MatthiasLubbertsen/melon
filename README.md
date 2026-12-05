@@ -52,8 +52,7 @@ losing it means everyone has to link again.
 | `MELON_PUBLIC_URL` | derived from the request | External origin, used in OAuth metadata and calendar links. |
 | `MELON_ADDR` | `:8080` | Listen address. |
 | `MELON_DATA_DIR` | `./data` (`/data` in Docker) | SQLite database location. |
-| `MELON_TRUST_PROXY` | off | Trust `X-Forwarded-*` headers and the visitor's country header (set behind a reverse proxy). |
-| `MELON_COUNTRY_HEADER` | none | Name of the request header your proxy puts the visitor's country (ISO code) in, for the statistics map. Cloudflare's `CF-IPCountry`, CloudFront's `CloudFront-Viewer-Country`, Vercel's `X-Vercel-IP-Country` and a few more are read without this. Only believed with `MELON_TRUST_PROXY`. |
+| `MELON_TRUST_PROXY` | off | Trust `X-Forwarded-*` headers (set behind a reverse proxy). |
 | `MELON_DEFAULT_SCHOOL` | none | Portal name (e.g. `jfc`) prefilled in the school field. Users can still change it. |
 | `MELON_DEMO` | off | Enables the generated demo school and the "Bekijk de demo" button. |
 | `MELON_TIMEZONE` | `Europe/Amsterdam` | School timezone. |
@@ -104,14 +103,14 @@ it only counts once it is linked, and linking proves it with Zermelo.
   version first runs.
 - **Statistics**: the last 30 days of Melon's own analytics, no cookies and no
   third party. Visits and page views per day, a heatmap by weekday and hour
-  (switch between profiles that opened Melon, visits and page views), countries
-  on a world map, pages, where visits came from (a link from another site, or a
+  (switch between profiles that opened Melon, visits and page views), a map of
+  the Netherlands with the profiles of each school in the town it stands in
+  (an admin picks the town from PDOK's place search), pages, where visits came from (a link from another site, or a
   `?ref=poster` you add to an address yourself), device, browser and operating
   system, how long visits last, and how often things happen: homework added
   and finished, subjects renamed, searches, "Nieuw in Melon" opened, feedback
-  sent, theme and language changes. Country needs a proxy that passes it on
-  (see `MELON_TRUST_PROXY` and `MELON_COUNTRY_HEADER`); without one that
-  column is "unknown".
+  sent, theme and language changes. Homework and feedback made before the
+  statistics existed are counted by the day they were made.
 - **Users**: search by name, user number, school or profile id. Per profile:
   linked accounts, sign-in and lock status, devices, API keys and connected
   apps. Check an account with Zermelo right now, show its Zermelo token (the
@@ -174,8 +173,8 @@ it only counts once it is linked, and linking proves it with Zermelo.
 
 The web app tells Melon what it shows (`POST /api/app/track`) and a handful of
 UI choices (theme, language, search, the release dialog). The server keeps
-counts, and per visit the device, browser, operating system, referrer and
-country it read from the request. It does not keep the IP address, the user
+counts, and per visit the device, browser, operating system and referrer it
+read from the request. It does not keep the IP address, the user
 agent, or anything that names a profile: a visit is a random id in
 `sessionStorage`, gone when the tab closes, and it never touches the profile or
 its cookie. Page views and events are kept as totals; single visits are deleted

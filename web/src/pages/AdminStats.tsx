@@ -1,16 +1,14 @@
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Section, Stat } from '@/components/adminBits'
 import { useCount, useFormat } from '@/lib/adminFormat'
 import { Banner } from '@/components/bits'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PlacesSection } from '@/pages/AdminPlaces'
 import { api, type AdminAnalytics, type Labelled } from '@/lib/api'
 import { useI18n, type Key } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
-
-// The world map is a 70 KB set of outlines: loaded when this tab opens, not with the dashboard.
-const WorldMap = lazy(() => import('@/components/WorldMap'))
 
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0)
 
@@ -79,11 +77,12 @@ function VisitsChart({ data }: { data: AdminAnalytics }) {
   const [hover, setHover] = useState<number | null>(null)
   const max = Math.max(1, ...series.map((s) => s.views))
   const shown = series[hover ?? series.length - 1]
+  const profiles = data.profileDays.find((p) => p.day === shown.day)?.users ?? 0
   return (
     <Section title={t('statsDaysTitle')} text={t('statsDaysText')}>
       <p className="flex flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
         <span className="font-medium first-letter:uppercase">{f.dayOnly(shown.day)}</span>
-        <span className="text-muted-foreground">{t('statsDayTip', { visits: count('cntVisits', shown.visits), views: count('cntViews', shown.views) })}</span>
+        <span className="text-muted-foreground">{t('statsDayTip', { visits: count('cntVisits', shown.visits), views: count('cntViews', shown.views), profiles: count('cntProfiles', profiles) })}</span>
       </p>
       <div className="relative" onMouseLeave={() => setHover(null)}>
         <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-dashed border-border" />
@@ -186,42 +185,6 @@ function Heatmap({ data }: { data: AdminAnalytics }) {
           ))}
         </div>
       </div>
-    </Section>
-  )
-}
-
-/** Country names in the app's language, from the browser. */
-function useRegionNames() {
-  const { locale } = useI18n()
-  try {
-    const names = new Intl.DisplayNames(locale, { type: 'region' })
-    return (code: string) => names.of(code) ?? code
-  } catch {
-    return (code: string) => code
-  }
-}
-
-function Countries({ data }: { data: AdminAnalytics }) {
-  const { t } = useI18n()
-  const count = useCount()
-  const region = useRegionNames()
-  const known = data.countries.filter((c) => c.key && c.key !== '~')
-  const unknown = data.countries.find((c) => c.key === '')
-  const counts = Object.fromEntries(known.map((c) => [c.key, c.n]))
-  const rows: Row[] = [...known.slice(0, 8).map((c) => ({ key: c.key, label: region(c.key), n: c.n }))]
-  const rest = known.slice(8).reduce((a, c) => a + c.n, 0) + (data.countries.find((c) => c.key === '~')?.n ?? 0)
-  if (rest) rows.push({ key: '~', label: t('statsOther'), n: rest })
-  if (unknown) rows.push({ key: '', label: t('statsUnknown'), n: unknown.n })
-  return (
-    <Section title={t('statsCountriesTitle')} text={t('statsCountriesText')}>
-      {known.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('statsNoCountries')}</p>
-      ) : (
-        <Suspense fallback={<Skeleton className="aspect-[1000/440] w-full rounded-xl" />}>
-          <WorldMap counts={counts} tip={(code, n) => t('statsCountryTip', { country: region(code), visits: count('cntVisits', n) })} hint={t('statsMapHint')} less={t('heatLess')} more={t('heatMore')} />
-        </Suspense>
-      )}
-      <BarList rows={rows} />
     </Section>
   )
 }
@@ -334,7 +297,7 @@ export function StatsTab() {
       </div>
       <VisitsChart data={d} />
       <Heatmap data={d} />
-      <Countries data={d} />
+      <PlacesSection data={d} />
       <div className="grid gap-4 md:grid-cols-2">
         <Section title={t('statsPagesTitle')} text={t('statsPagesText')}>
           <BarList compact rows={d.pages.map((p) => ({ key: p.key, label: t(`page_${p.key}` as Key), n: p.n }))} />

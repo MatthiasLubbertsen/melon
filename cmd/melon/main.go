@@ -101,12 +101,17 @@ func run() error {
 		up.Demo = zermelo.Demo{Loc: loc}
 	}
 	svc := &core.Service{Store: db, Up: up, Cache: zermelo.NewCache(), Box: box, Loc: loc, Demo: demo, Usage: core.NewUsage(), Analytics: analytics.New()}
+	// The first start with statistics counts the homework and feedback already stored.
+	if n, err := db.BackfillEvents(context.Background(), time.Now().Unix(), func(t int64) string { return time.Unix(t, 0).In(loc).Format(time.DateOnly) }); err != nil {
+		slog.Warn("cannot count earlier events", "err", err)
+	} else if n > 0 {
+		slog.Info("counted earlier homework and feedback", "events", n)
+	}
 	srv := &server.Server{
 		Core: svc, Store: db,
-		PublicURL:     strings.TrimRight(env("MELON_PUBLIC_URL", ""), "/"),
-		TrustProxy:    truthy("MELON_TRUST_PROXY"),
-		CountryHeader: env("MELON_COUNTRY_HEADER", ""),
-		Demo:          demo, Version: version, DefaultSchool: defaultSchool, Admins: admins,
+		PublicURL:  strings.TrimRight(env("MELON_PUBLIC_URL", ""), "/"),
+		TrustProxy: truthy("MELON_TRUST_PROXY"),
+		Demo:       demo, Version: version, DefaultSchool: defaultSchool, Admins: admins,
 		Static: web.Dist(), OpenAPI: api.OpenAPI,
 	}
 	httpServer := &http.Server{

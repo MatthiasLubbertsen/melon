@@ -74,14 +74,6 @@ func TestReferrer(t *testing.T) {
 	}
 }
 
-func TestCountry(t *testing.T) {
-	for in, want := range map[string]string{"nl": "NL", " DE ": "DE", "XX": "", "": "", "NLD": "", "1": "", "ZZ": ""} {
-		if got := Country(in); got != want {
-			t.Errorf("Country(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 func TestValidation(t *testing.T) {
 	if !ValidEvent("theme", "dark") || ValidEvent("theme", "purple") || ValidEvent("homework_added", "") || ValidEvent("nope", "") {
 		t.Fatal("event whitelist")
@@ -105,7 +97,7 @@ func TestTrackerFlush(t *testing.T) {
 	ctx := context.Background()
 	tr := New()
 	now := time.Now()
-	start := &store.WebVisit{ID: "visit-0001", Started: now.Unix(), Entry: "schedule", Referrer: "poster", Country: "NL", Device: "mobile", Browser: "Safari", OS: "iOS"}
+	start := &store.WebVisit{ID: "visit-0001", Started: now.Unix(), Entry: "schedule", Referrer: "poster", Device: "mobile", Browser: "Safari", OS: "iOS"}
 	tr.View(now, "visit-0001", "schedule", 0, start)
 	tr.View(now, "visit-0001", "settings", 20, nil)
 	tr.Ping(now, "visit-0001", 45)
@@ -125,9 +117,6 @@ func TestTrackerFlush(t *testing.T) {
 	since := now.Add(-time.Hour).Unix()
 	if visits, pages, secs, _ := db.VisitTotals(ctx, since); visits != 1 || pages != 3 || secs != 90 {
 		t.Fatalf("visit totals: %d visits, %d pages, %d secs", visits, pages, secs)
-	}
-	if by, _ := db.VisitsBy(ctx, "country", since); len(by) != 1 || by[0].Key != "NL" {
-		t.Fatalf("by country: %v", by)
 	}
 	views, _ := db.ViewsSince(ctx, since)
 	total := map[string]int64{}

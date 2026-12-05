@@ -55,17 +55,17 @@ func find(t *testing.T, rows []map[string]any, field, value string) map[string]a
 }
 
 func TestTrackAndAnalytics(t *testing.T) {
-	admin := setupAdmins(t, zermelo.DemoSchool+":bkn", func(s *Server) { s.TrustProxy = true })
+	admin := setupAdmins(t, zermelo.DemoSchool+":bkn")
 	admin.do("POST", "/api/app/demo", "", map[string]any{})
 
-	// A visit from a phone in Germany that came from a poster, who looks at two pages.
-	visit := map[string]string{"User-Agent": safariPhone, "CF-IPCountry": "de"}
+	// A visit from a phone that came from a poster, who looks at two pages.
+	visit := map[string]string{"User-Agent": safariPhone}
 	if code := admin.track(map[string]any{"type": "view", "visit": "visit-phone-1", "page": "schedule", "new": true, "ref": "Poster", "touch": true}, visit); code != 204 {
 		t.Fatalf("view: %d", code)
 	}
 	admin.track(map[string]any{"type": "view", "visit": "visit-phone-1", "page": "settings", "secs": 20}, visit)
 	admin.track(map[string]any{"type": "ping", "visit": "visit-phone-1", "secs": 75}, visit)
-	// A desktop visit from another site, one page, no country header.
+	// A desktop visit from another site, one page.
 	admin.track(map[string]any{"type": "view", "visit": "visit-desk-01", "page": "welcome", "new": true, "ref": "https://www.google.com/search?q=melon"}, nil)
 	// Things only the browser knows.
 	admin.track(map[string]any{"type": "event", "event": "theme", "detail": "dark"}, nil)
@@ -167,8 +167,6 @@ func TestTrackAndAnalytics(t *testing.T) {
 	}
 	find(t, list(t, a, "referrers"), "key", "poster")
 	find(t, list(t, a, "referrers"), "key", "google.com")
-	find(t, list(t, a, "countries"), "key", "DE")
-	find(t, list(t, a, "countries"), "key", "") // the visit without a country header
 	find(t, list(t, a, "devices"), "key", "mobile")
 	find(t, list(t, a, "devices"), "key", "desktop")
 	find(t, list(t, a, "browsers"), "key", "Safari")
@@ -214,17 +212,6 @@ func TestTrackAndAnalytics(t *testing.T) {
 		if bytes.Contains(raw, []byte(secret)) {
 			t.Fatalf("the statistics contain %q", secret)
 		}
-	}
-}
-
-// Without a trusted proxy the country header is just a header anyone can send.
-func TestCountryNeedsTrustedProxy(t *testing.T) {
-	admin := setupAdmins(t, zermelo.DemoSchool+":bkn")
-	admin.do("POST", "/api/app/demo", "", map[string]any{})
-	admin.track(map[string]any{"type": "view", "visit": "visit-spoof-2", "page": "schedule", "new": true}, map[string]string{"CF-IPCountry": "NL"})
-	_, body := admin.do("GET", "/api/app/admin/analytics", "", nil)
-	if cs := list(t, data(t, body), "countries"); len(cs) != 1 || cs[0]["key"] != "" {
-		t.Fatalf("an untrusted country header was believed: %v", cs)
 	}
 }
 

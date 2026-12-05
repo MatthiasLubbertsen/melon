@@ -157,7 +157,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: one writer; keeps things simple and safe.
-	if _, err := db.Exec(schema + feedbackSchema + homeworkSchema + weekPlanSchema + detentionSchema + peopleSchema + deletedSchema + analyticsSchema); err != nil {
+	if _, err := db.Exec(schema + feedbackSchema + homeworkSchema + weekPlanSchema + detentionSchema + peopleSchema + deletedSchema + analyticsSchema + placesSchema); err != nil {
 		return nil, err
 	}
 	for _, c := range columns {

@@ -19,6 +19,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/matthiaslubbertsen/melon/internal/core"
+	"github.com/matthiaslubbertsen/melon/internal/places"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/store"
 )
@@ -39,15 +40,14 @@ type Server struct {
 	// empty it is derived per request.
 	PublicURL  string
 	TrustProxy bool
-	// CountryHeader names the request header a proxy puts the visitor's
-	// country in (MELON_COUNTRY_HEADER), on top of the common ones.
-	CountryHeader string
-	Demo          bool
+	Demo       bool
 	// DefaultSchool prefills the school field when linking; users can change it.
 	DefaultSchool string
 	Version       string
 	// Admins may open the admin dashboard (MELON_ADMINS).
-	Admins  Admins
+	Admins Admins
+	// Places finds towns for the statistics map (PDOK).
+	Places  places.Client
 	Static  fs.FS  // built web app
 	OpenAPI []byte // openapi.yaml
 

@@ -340,20 +340,3 @@ func hostOnly(h string) string {
 	}
 	return h
 }
-
-var countryPattern = regexp.MustCompile(`^[A-Za-z]{2}$`)
-
-// Country reads an ISO 3166-1 alpha-2 code from a header value a proxy
-// added. "" for anything that is not a country: Cloudflare's XX (unknown)
-// and T1 (Tor) among them.
-func Country(v string) string {
-	v = strings.TrimSpace(v)
-	if !countryPattern.MatchString(v) {
-		return ""
-	}
-	v = strings.ToUpper(v)
-	if v == "XX" || v == "ZZ" {
-		return ""
-	}
-	return v
-}

@@ -9,7 +9,7 @@ import (
 // Nothing here identifies a person. A visit is one tab session, told apart by
 // a random id the browser makes up and forgets when the tab closes; it is
 // never tied to a profile, and the IP address and user agent are not stored,
-// only what was read from them (device, browser, country).
+// only what was read from them (device, browser).
 
 const analyticsSchema = `
 -- Page views per hour and page. Kept for good: a few rows a day.
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS web_visits (
   id TEXT PRIMARY KEY,
   started INTEGER NOT NULL, last INTEGER NOT NULL,
   secs INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0,
-  entry TEXT NOT NULL DEFAULT '', referrer TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '',
+  entry TEXT NOT NULL DEFAULT '', referrer TEXT NOT NULL DEFAULT '',
   device TEXT NOT NULL DEFAULT '', browser TEXT NOT NULL DEFAULT '', os TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS web_visits_started ON web_visits (started);
@@ -46,11 +46,9 @@ type WebVisit struct {
 	Entry   string
 	// Referrer is a host name or a label such as "poster"; empty is direct.
 	Referrer string
-	// Country is an ISO 3166-1 alpha-2 code; empty is unknown.
-	Country string
-	Device  string
-	Browser string
-	OS      string
+	Device   string
+	Browser  string
+	OS       string
 }
 
 func (s *Store) AddViews(ctx context.Context, hour int64, page string, n int64) error {
@@ -67,10 +65,10 @@ func (s *Store) AddEvents(ctx context.Context, day, name, detail string, n int64
 
 // StartVisit records a visit, or adds to it when a flush already made it.
 func (s *Store) StartVisit(ctx context.Context, v WebVisit, pages, secs int, last int64) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO web_visits (id, started, last, secs, pages, entry, referrer, country, device, browser, os)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO web_visits (id, started, last, secs, pages, entry, referrer, device, browser, os)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET pages = pages + excluded.pages, secs = MAX(secs, excluded.secs), last = MAX(last, excluded.last)`,
-		v.ID, v.Started, last, secs, pages, v.Entry, v.Referrer, v.Country, v.Device, v.Browser, v.OS)
+		v.ID, v.Started, last, secs, pages, v.Entry, v.Referrer, v.Device, v.Browser, v.OS)
 	return err
 }
 
@@ -142,10 +140,10 @@ type Count struct {
 }
 
 // VisitsBy counts visits since the given time per value of one of their
-// columns, biggest first: referrer, country, device, browser or os.
+// columns, biggest first: referrer, device, browser or os.
 func (s *Store) VisitsBy(ctx context.Context, column string, since int64) ([]Count, error) {
 	switch column {
-	case "referrer", "country", "device", "browser", "os", "entry":
+	case "referrer", "device", "browser", "os", "entry":
 	default:
 		return nil, fmt.Errorf("cannot group visits by %q", column)
 	}
@@ -214,4 +212,66 @@ func (s *Store) OldestView(ctx context.Context) (int64, error) {
 		return 0, err
 	}
 	return *h, err
+}
+
+// BackfillEvents counts what happened before Melon started counting: the
+// homework and feedback that are still stored, by the day they were made. It
+// runs once per database (a marker row remembers when) and only looks at
+// things made before that moment, so nothing is counted twice when the live
+// counters take over. It is a lower bound: homework that was deleted left no
+// trace, and subject renames are not dated. Homework counts as finished on the
+// day it was last changed, which is when it was ticked off unless it was
+// edited afterwards. day turns a time into a local calendar day.
+func (s *Store) BackfillEvents(ctx context.Context, now int64, day func(int64) string) (int, error) {
+	if _, err := s.db.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS web_backfill (at INTEGER NOT NULL)`); err != nil {
+		return 0, err
+	}
+	var marked int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM web_backfill`).Scan(&marked); err != nil || marked > 0 {
+		return 0, err
+	}
+	type key struct{ day, name, detail string }
+	counts := map[key]int64{}
+	collect := func(query string, name string, detail func(string) string) error {
+		rows, err := s.db.QueryContext(ctx, query, now)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var at int64
+			var kind string
+			if err := rows.Scan(&at, &kind); err != nil {
+				return err
+			}
+			counts[key{day(at), name, detail(kind)}]++
+		}
+		return rows.Err()
+	}
+	none := func(string) string { return "" }
+	if err := collect(`SELECT created_at, '' FROM homework WHERE created_at < ?`, "homework_added", none); err != nil {
+		return 0, err
+	}
+	if err := collect(`SELECT updated_at, '' FROM homework WHERE done = 1 AND updated_at < ?`, "homework_done", none); err != nil {
+		return 0, err
+	}
+	if err := collect(`SELECT created_at, kind FROM feedback WHERE created_at < ?`, "feedback_sent", func(k string) string { return k }); err != nil {
+		return 0, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	total := 0
+	for k, n := range counts {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO web_events (day, name, detail, n) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET n = n + excluded.n`, k.day, k.name, k.detail, n); err != nil {
+			return 0, err
+		}
+		total += int(n)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO web_backfill (at) VALUES (?)`, now); err != nil {
+		return 0, err
+	}
+	return total, tx.Commit()
 }
