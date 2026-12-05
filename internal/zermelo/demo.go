@@ -287,11 +287,16 @@ func (d Demo) LiveSchedule(_ context.Context, _, token, kind, code, week string)
 				lessons[i].ChangeDescription = fmt.Sprintf("De les is verplaatst (komt van di %d:%02du).", usual.Hour(), usual.Minute())
 			}
 		}
+		// Never in the future: on a weekend "monday" is next week's.
+		modified := monday
+		if modified.After(time.Now()) {
+			modified = modified.AddDate(0, 0, -7)
+		}
 		for i := range lessons {
 			id++
 			lessons[i].ID = id
 			lessons[i].Instance = id
-			lessons[i].LastModified = monday.Unix()
+			lessons[i].LastModified = modified.Unix()
 		}
 		out = append(out, lessons...)
 	}
