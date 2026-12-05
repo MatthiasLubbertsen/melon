@@ -318,23 +318,44 @@ async function main() {
     if (after !== picked) throw new Error(`day changed on switching child: ${picked} -> ${after}`)
     await shot(`21-parent-same-day-${theme}`)
 
-    // Feedback from a parent is from the parent, about the child that was
-    // open. CI makes the demo parent an admin (MELON_ADMINS), so it can look.
-    await page.getByRole('button', { name: 'Ideeën en bugs' }).click()
+    // Admins answer feedback from the dashboard. CI makes the demo parent an
+    // admin (MELON_ADMINS). A student sends something first, so the button
+    // at the bottom right carries the "new" dot.
+    {
+      const other = await session({ viewport: phone, theme })
+      await other.page.goto(BASE)
+      await other.page.locator('#school').fill('demo')
+      await other.page.locator('#secret').fill('123456789012')
+      await other.page.getByRole('button', { name: 'Koppelen' }).click()
+      await other.page.locator('[data-status]:visible').first().waitFor()
+      await other.page.getByRole('button', { name: 'Ideeën en bugs' }).click()
+      await other.page.getByRole('radio', { name: 'Bug' }).click()
+      await other.page.getByRole('textbox', { name: 'Nieuw bericht' }).fill('De pauze staat een kwartier te laat in mijn rooster.')
+      await other.page.getByRole('button', { name: 'Versturen' }).click()
+      await other.page.getByText('De pauze staat').first().waitFor()
+      await other.context.close()
+    }
+    await page.reload()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.getByRole('link', { name: /Ideeën en bugs · Nieuw/ }).waitFor()
+    await shot(`27-admin-feedback-button-${theme}`)
+    await page.getByRole('link', { name: /Ideeën en bugs/ }).click()
+    await page.getByRole('tab', { name: /Feedback/, selected: true }).waitFor()
+    await page.getByRole('button', { name: /De pauze staat/ }).first().waitFor()
+    await shot(`28-admin-feedback-tab-${theme}`)
+
+    // An admin can send an idea or a bug of their own from here, about the
+    // child that was open (a parent is who it is from).
+    await page.getByRole('button', { name: 'Nieuw bericht' }).click()
     await page.getByRole('textbox', { name: 'Nieuw bericht' }).fill('Als ik van kind wissel zou de dag gelijk moeten blijven.')
+    await shot(`29-admin-feedback-new-${theme}`)
     await page.getByRole('button', { name: 'Versturen' }).click()
-    await page.getByText('Als ik van kind wissel').first().waitFor()
+    await page.getByText('Van Eva de Vries', { exact: true }).waitFor()
+    await shot(`22-parent-feedback-admin-${theme}`)
     await page.keyboard.press('Escape')
     // The "sent" toast covers the header on a phone; let it fade first.
     await page.mouse.move(phone.width / 2, phone.height - 10)
     await page.locator('[data-sonner-toast]').waitFor({ state: 'detached' })
-    await page.getByRole('link', { name: 'Instellingen' }).click()
-    await page.getByRole('link', { name: 'Beheer' }).click()
-    await page.getByRole('tab', { name: /Feedback/ }).click()
-    await page.getByRole('button', { name: /Als ik van kind wissel/ }).first().click()
-    await page.getByText('Van Eva de Vries', { exact: true }).waitFor()
-    await shot(`22-parent-feedback-admin-${theme}`)
-    await page.keyboard.press('Escape')
 
     // And back from the admin dashboard, the schedule is still on that day.
     await page.getByRole('link', { name: 'Terug' }).click()
