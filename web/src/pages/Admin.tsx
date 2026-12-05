@@ -1316,11 +1316,11 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   )
 }
 
-/** A tab that shows only its icon on a phone, with the name once it is the open one, so five of them always fit. */
+/** A tab with its icon. On a phone only the open tab shows its name, so five of them always fit. */
 function AdminTab({ value, icon: Icon, label, children }: { value: string; icon: LucideIcon; label: string; children?: ReactNode }) {
   return (
     <TabsTrigger value={value} aria-label={label} className="group/tab min-w-0 flex-none gap-1.5 px-3 data-active:flex-1 sm:flex-1 sm:px-2">
-      <Icon className="size-4 sm:hidden" aria-hidden="true" />
+      <Icon className="size-4" aria-hidden="true" />
       <span className="hidden truncate group-data-active/tab:inline sm:inline">{label}</span>
       {children}
     </TabsTrigger>
