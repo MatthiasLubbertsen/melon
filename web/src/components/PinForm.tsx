@@ -26,7 +26,8 @@ export function PinForm({ onSaved, secondary, children }: { onSaved: () => void;
     return (current || accounts[0]).id
   })
   const [pin, setPin] = useState('')
-  const offline = useUnreachable()
+  const unreachable = useUnreachable()
+  const offline = unreachable !== null
   const save = useMutation({
     mutationFn: () => api.setPin(accountId, pin),
     onSuccess: async (l) => {
@@ -61,7 +62,7 @@ export function PinForm({ onSaved, secondary, children }: { onSaved: () => void;
         <Label htmlFor="new-pin">{t('pinNew')}</Label>
         <PinInput id="new-pin" value={pin} onChange={setPin} autoComplete="new-password" autoFocus aria-describedby="new-pin-hint" aria-invalid={save.isError} />
         <p id="new-pin-hint" className={save.isError || offline ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
-          {offline ? t('pinOffline') : save.isError ? error(save.error) : t('pinNewHint')}
+          {offline ? t(unreachable === 'internet' ? 'pinOfflineNet' : 'pinOffline') : save.isError ? error(save.error) : t('pinNewHint')}
         </p>
       </div>
       <DialogFooter>

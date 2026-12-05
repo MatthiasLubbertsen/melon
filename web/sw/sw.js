@@ -36,6 +36,7 @@ const NAVIGATE_TIMEOUT = 5000
 const DATA_TIMEOUT = 8000
 const MAX_DATA_ENTRIES = 80
 const CACHED_AT = 'X-Melon-Cached-At'
+const OUTAGE = 'X-Melon-Outage' // 'down' (the host answered, Melon did not) or 'network' (no answer)
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -116,13 +117,22 @@ async function readData(event, req, url) {
     }
     return res
   }
+  // Why the server is not there: it answered with something that is not Melon
+  // (its host is up, Melon is down), or it could not be reached at all.
+  const outage = res ? 'down' : 'network'
   const cache = await caches.open(DATA)
   const hit = await cache.match(key(url))
-  if (hit) return hit
+  if (hit) return withHeader(hit, OUTAGE, outage)
   return new Response(JSON.stringify({ error: { code: 'offline', message: 'offline' } }), {
     status: 503,
-    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', [OUTAGE]: outage },
   })
+}
+
+function withHeader(res, name, value) {
+  const headers = new Headers(res.headers)
+  headers.set(name, value)
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
 }
 
 // Signing out, switching profile, erasing or unlinking: whatever was kept for

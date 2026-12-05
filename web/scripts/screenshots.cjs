@@ -4,6 +4,7 @@
 //   BASE_URL=http://127.0.0.1:8080 OUT=screenshots node web/scripts/screenshots.cjs
 const { chromium } = require('playwright')
 const fs = require('node:fs')
+const http = require('node:http')
 const path = require('node:path')
 
 const BASE = process.env.BASE_URL || 'http://127.0.0.1:8080'
@@ -611,7 +612,7 @@ async function main() {
     await page.waitForLoadState('networkidle')
     await context.setOffline(true)
     await page.reload()
-    await page.getByText('Melon is even offline').waitFor()
+    await page.getByText('Geen internet', { exact: true }).waitFor()
     await page.locator('[data-status]:visible').first().waitFor()
     await shot(`27-offline-schedule-${theme}`)
     // A week that was never opened is not saved: say so, and offer one that is.
@@ -625,8 +626,48 @@ async function main() {
     await context.setOffline(false)
     await page.reload()
     await page.locator('[data-status]:visible').first().waitFor()
-    await page.getByText('Melon is even offline').waitFor({ state: 'detached' })
+    await page.getByText('Geen internet', { exact: true }).waitFor({ state: 'detached' })
     await context.close()
+  }
+
+  // Melon itself is down while the internet is fine: Nest answers with its bare 502.
+  // A small proxy in front of the demo server plays Nest, so the service worker sees a real answer.
+  {
+    let down = false
+    const nest = http.createServer((req, res) => {
+      if (down) {
+        res.writeHead(502, { 'Content-Type': 'text/plain' })
+        return res.end('Bad Gateway')
+      }
+      const url = new URL(BASE)
+      const up = http.request({ host: url.hostname, port: url.port, path: req.url, method: req.method, headers: req.headers }, (r) => {
+        res.writeHead(r.statusCode, r.headers)
+        r.pipe(res)
+      })
+      up.on('error', () => res.writeHead(502).end())
+      req.pipe(up)
+    })
+    await new Promise((resolve) => nest.listen(0, '127.0.0.1', resolve))
+    const front = `http://127.0.0.1:${nest.address().port}`
+    for (const theme of ['light', 'dark']) {
+      console.log(`melon down, ${theme}`)
+      const { context, page, shot } = await session({ viewport: phone, theme, serviceWorkers: 'allow' })
+      down = false
+      await page.goto(front)
+      await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+      await page.locator('[data-status]:visible').first().waitFor()
+      await page.evaluate(() => navigator.serviceWorker.ready)
+      await page.reload()
+      await page.locator('[data-status]:visible').first().waitFor()
+      await page.waitForLoadState('networkidle')
+      down = true
+      await page.reload()
+      await page.getByText('Melon is even offline', { exact: true }).waitFor()
+      await page.locator('[data-status]:visible').first().waitFor()
+      await shot(`31-melon-down-${theme}`)
+      await context.close()
+    }
+    nest.close()
   }
 
   // Without a connection a PIN cannot be set: the dialog says so instead of failing.

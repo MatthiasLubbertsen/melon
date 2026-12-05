@@ -1,18 +1,21 @@
 import { useSyncExternalStore } from 'react'
 
-// Whether the last answer from Melon's server came from this device's saved
-// copy, or could not come at all (no internet, or Melon is down).
-let unreachable = false
+/** Why Melon cannot be reached: this device has no internet, or Melon itself is down. */
+export type Unreachable = 'internet' | 'down'
+
+// Set when the last answer from Melon's server came from this device's saved
+// copy, or could not come at all.
+let unreachable: Unreachable | null = null
 const listeners = new Set<() => void>()
 
-export function setUnreachable(value: boolean) {
+export function setUnreachable(value: Unreachable | null) {
   if (value === unreachable) return
   unreachable = value
   listeners.forEach((l) => l())
 }
 
-/** True while Melon cannot be reached; clears itself at the next answer from the server. */
-export function useUnreachable(): boolean {
+/** Why Melon cannot be reached, or null; clears itself at the next answer from the server. */
+export function useUnreachable(): Unreachable | null {
   return useSyncExternalStore(
     (l) => {
       listeners.add(l)
@@ -20,6 +23,11 @@ export function useUnreachable(): boolean {
     },
     () => unreachable,
   )
+}
+
+/** What the service worker said about an outage ('network' or 'down'), as the reason to show. */
+export function reasonFor(outage: string | null): Unreachable {
+  return outage === 'down' && navigator.onLine !== false ? 'down' : 'internet'
 }
 
 /** The weeks of this account's own schedule saved on this device, newest first ("2026-W50"). */

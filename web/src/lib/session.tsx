@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/Logo'
 import { api, type Account, type Session } from './api'
 import { useI18n } from './i18n'
+import { useUnreachable } from './offline'
 
 type SessionState = {
   session: Session
@@ -72,12 +73,13 @@ export function useSession(): SessionState {
 /** Melon cannot start because the server cannot be reached and nothing is saved to show instead. */
 function Unreachable({ retry, busy }: { retry: () => void; busy: boolean }) {
   const { t } = useI18n()
+  const net = useUnreachable() === 'internet'
   return (
     <main className="grid min-h-dvh place-items-center px-6 text-center">
       <div className="flex max-w-sm flex-col items-center gap-4">
         <Logo className="text-6xl opacity-80 grayscale" />
-        <h1 className="text-xl font-semibold">{t('offlineTitle')}</h1>
-        <p className="text-muted-foreground">{t('offlineScreenText')}</p>
+        <h1 className="text-xl font-semibold">{t(net ? 'offlineTitleNet' : 'offlineTitle')}</h1>
+        <p className="text-muted-foreground">{t(net ? 'offlineScreenTextNet' : 'offlineScreenText')}</p>
         <Button disabled={busy} onClick={retry}>
           {t('retry')}
         </Button>

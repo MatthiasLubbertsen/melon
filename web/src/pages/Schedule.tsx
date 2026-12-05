@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AccountMenu } from '@/components/AccountMenu'
 import { Banner } from '@/components/bits'
-import { savedWeeks } from '@/lib/offline'
+import { savedWeeks, useUnreachable } from '@/lib/offline'
 import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
@@ -162,6 +162,7 @@ export function Schedule() {
   const stale = query.data?.meta.stale
   // The server is down and this is the copy saved on this device.
   const savedAt = query.data?.meta.cachedAt
+  const net = useUnreachable() === 'internet'
   const expired = (query.error as { code?: string } | null)?.code === 'account_link_expired'
   // Melon cannot be reached and this week was never saved: point to one that was.
   const offlineMiss = (query.error as { code?: string } | null)?.code === 'offline'
@@ -546,10 +547,10 @@ export function Schedule() {
             <Banner
               tone="cantaloupe"
               icon={<CloudOff />}
-              title={t('offlineTitle')}
+              title={t(net ? 'offlineTitleNet' : 'offlineTitle')}
               action={otherWeek && <Button className="h-9" onClick={() => setDay(weekStart(otherWeek))}>{t('offlineGoToWeek', { n: Number(otherWeek.slice(-2)) })}</Button>}
             >
-              {t('offlineNotSaved')}
+              {t(net ? 'offlineNotSavedNet' : 'offlineNotSaved')}
               {otherWeek && <> {t('offlineSavedWeek', { n: Number(otherWeek.slice(-2)) })}</>}
             </Banner>
           )}
@@ -557,8 +558,8 @@ export function Schedule() {
             <Banner tone="watermelon" icon={<CloudOff />} title={error(query.error)} action={<Button variant="destructive" className="h-9" onClick={() => { void reload(); void query.refetch() }}>{t('retry')}</Button>} />
           )}
           {savedAt && (
-            <Banner tone="cantaloupe" icon={<CloudOff />} title={t('offlineTitle')}>
-              {t('offlineText', { time: formatSaved(savedAt, locale) })}
+            <Banner tone="cantaloupe" icon={<CloudOff />} title={t(net ? 'offlineTitleNet' : 'offlineTitle')}>
+              {t(net ? 'offlineTextNet' : 'offlineText', { time: formatSaved(savedAt, locale) })}
             </Banner>
           )}
           {stale && fetchedAt && !savedAt && (
