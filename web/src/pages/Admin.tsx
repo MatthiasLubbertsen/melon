@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, BookOpen, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImportPeople } from '@/components/ImportPeople'
@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Avatar, Banner, Chip, ConfirmDialog, CopyField } from '@/components/bits'
-import { KindChip, ThreadRow, ThreadView } from '@/components/Feedback'
+import { KindChip, NewFeedbackForm, ThreadRow, ThreadView } from '@/components/Feedback'
 import { PinInput } from '@/components/SignInForm'
 import { api, type AdminAccount, type AdminOverview, type Planner, type AdminProfile, type AdminSubject, type FeedbackSummary, type FeedbackThread, type LogEntry, type Suggestion, type UsageChannel } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
@@ -1328,6 +1328,7 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   const { t, error } = useI18n()
   const qc = useQueryClient()
   const [status, setStatus] = useState<'open' | 'closed' | undefined>('open')
+  const [writing, setWriting] = useState(false)
   const list = useQuery({ queryKey: ['admin', 'feedback', status], queryFn: () => api.admin.feedback(status), refetchInterval: 60_000, placeholderData: (prev) => prev })
   const thread = useQuery({ queryKey: ['admin', 'feedback', 'thread', open], queryFn: () => api.admin.feedbackThread(open!), enabled: open !== null })
   const done = (th: FeedbackThread) => {
@@ -1341,6 +1342,24 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   const th = thread.data
   return (
     <>
+      <Button className="h-11" onClick={() => setWriting(true)}>
+        {t('feedbackNew')}
+      </Button>
+      <Dialog open={writing} onOpenChange={setWriting}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{t('feedbackNew')}</DialogTitle>
+            <DialogDescription>{t('feedbackAdminIntro')}</DialogDescription>
+          </DialogHeader>
+          <NewFeedbackForm
+            onCreated={(th) => {
+              setWriting(false)
+              setStatus('open')
+              setOpen(th.thread.id)
+            }}
+          />
+        </DialogContent>
+      </Dialog>
       <div role="group" aria-label={t('tabFeedback')} className="flex flex-wrap gap-1.5">
         {(['open', 'closed', undefined] as const).map((v) => (
           <Button key={v ?? 'all'} variant={status === v ? 'default' : 'outline'} className="h-9 rounded-full px-3.5" aria-pressed={status === v} onClick={() => setStatus(v)}>
@@ -1398,7 +1417,8 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
 export default function Admin() {
   const { t } = useI18n()
   const { session } = useSession()
-  const [tab, setTab] = useState('overview')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(params.get('tab') === 'feedback' ? 'feedback' : 'overview')
   const [thread, setThread] = useState<string | null>(null)
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: () => api.admin.overview(), enabled: session.admin })
   const unread = overview.data?.unreadFeedback ?? 0

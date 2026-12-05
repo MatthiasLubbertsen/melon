@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ArrowLeft, Bug, Lightbulb, Loader2, MessageSquareHeart, Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -95,6 +95,60 @@ export function ThreadView({ thread, side, otherName, onSend, sending }: { threa
   )
 }
 
+/** Pick idea or bug, write it, send it. Used by the dialog and by the admin dashboard. */
+export function NewFeedbackForm({ onCreated }: { onCreated: (th: FeedbackThread) => void }) {
+  const { t, error } = useI18n()
+  const { active } = useSession()
+  const { pathname } = useLocation()
+  const qc = useQueryClient()
+  const [kind, setKind] = useState<FeedbackKind>('idea')
+  const [text, setText] = useState('')
+  const create = useMutation({
+    mutationFn: () => api.feedback.create(kind, text.trim(), pathname, active?.id),
+    onSuccess: (th) => {
+      setText('')
+      toast.success(t('feedbackSent'))
+      qc.invalidateQueries({ queryKey: ['feedback'] })
+      qc.invalidateQueries({ queryKey: ['admin', 'feedback'] })
+      onCreated(th)
+    },
+    onError: (e) => toast.error(error(e)),
+  })
+  return (
+    <form
+      className="grid gap-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (text.trim()) create.mutate()
+      }}
+    >
+      <div role="radiogroup" aria-label={t('feedbackKind')} className="grid grid-cols-2 gap-2">
+        {(['idea', 'bug'] as const).map((k) => (
+          <button
+            key={k}
+            type="button"
+            role="radio"
+            aria-checked={kind === k}
+            onClick={() => setKind(k)}
+            className={cn(
+              'flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&>svg]:size-4',
+              kind === k ? (k === 'bug' ? 'border-watermelon bg-watermelon-tint text-watermelon-ink' : 'border-honeydew bg-honeydew-tint text-honeydew-ink') : 'hover:bg-muted',
+            )}
+          >
+            {k === 'bug' ? <Bug /> : <Lightbulb />}
+            {t(k === 'bug' ? 'feedbackBug' : 'feedbackIdea')}
+          </button>
+        ))}
+      </div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} autoFocus placeholder={t(kind === 'bug' ? 'feedbackPlaceholderBug' : 'feedbackPlaceholderIdea')} aria-label={t('feedbackNew')} className={textareaClass} />
+      <Button type="submit" className="h-11" disabled={!text.trim() || create.isPending}>
+        {create.isPending ? <Loader2 className="animate-spin" /> : <Send />}
+        {t('feedbackSend')}
+      </Button>
+    </form>
+  )
+}
+
 type View = { kind: 'list' } | { kind: 'new' } | { kind: 'thread'; id: string }
 
 /** The round button at the bottom right, and the dialog it opens. */
@@ -105,26 +159,17 @@ export function FeedbackButton() {
   const qc = useQueryClient()
   const [open, setOpen] = useState(false)
   const [view, setView] = useState<View>({ kind: 'list' })
-  const [kind, setKind] = useState<FeedbackKind>('idea')
-  const [text, setText] = useState('')
 
   // Only inside the app proper, never while an admin looks at Melon as someone else.
   const shown = !!active && !session.impersonating && (pathname === '/' || pathname === '/settings')
-  const mine = useQuery({ queryKey: ['feedback'], queryFn: api.feedback.list, enabled: shown, refetchInterval: 2 * 60_000, refetchOnWindowFocus: true })
+  // Admins answer from the dashboard: the button goes there, and the dot
+  // shows what nobody has read yet.
+  const admin = session.admin
+  const mine = useQuery({ queryKey: ['feedback'], queryFn: api.feedback.list, enabled: shown && !admin, refetchInterval: 2 * 60_000, refetchOnWindowFocus: true })
+  const adminList = useQuery({ queryKey: ['admin', 'feedback', 'open'], queryFn: () => api.admin.feedback('open'), enabled: shown && admin, refetchInterval: 60_000, refetchOnWindowFocus: true })
   const thread = useQuery({ queryKey: ['feedback', view.kind === 'thread' ? view.id : ''], queryFn: () => api.feedback.get((view as { id: string }).id), enabled: open && view.kind === 'thread' })
   const refresh = () => qc.invalidateQueries({ queryKey: ['feedback'] })
 
-  const create = useMutation({
-    mutationFn: () => api.feedback.create(kind, text.trim(), pathname, active?.id),
-    onSuccess: (th) => {
-      setText('')
-      toast.success(t('feedbackSent'))
-      qc.setQueryData(['feedback', th.thread.id], th)
-      setView({ kind: 'thread', id: th.thread.id })
-      refresh()
-    },
-    onError: (e) => toast.error(error(e)),
-  })
   const reply = useMutation({
     mutationFn: (body: string) => api.feedback.reply((view as { id: string }).id, body),
     onSuccess: (th) => {
@@ -135,23 +180,31 @@ export function FeedbackButton() {
   })
 
   if (!shown) return null
-  const unread = mine.data?.some((f) => f.unread) ?? false
+  const unread = (admin ? adminList.data : mine.data)?.some((f) => f.unread) ?? false
   const openDialog = () => {
     setView(mine.data && mine.data.length > 0 ? { kind: 'list' } : { kind: 'new' })
     setOpen(true)
   }
 
+  const label = unread ? `${t('feedbackTitle')} · ${t('feedbackUnread')}` : t('feedbackTitle')
+  const icon = (
+    <>
+      <MessageSquareHeart className="size-5" />
+      {unread && <span className="absolute top-0.5 right-0.5 size-3 rounded-full bg-watermelon ring-2 ring-background" />}
+    </>
+  )
+
   return (
     <>
-      <button
-        type="button"
-        onClick={openDialog}
-        aria-label={unread ? `${t('feedbackTitle')} · ${t('feedbackUnread')}` : t('feedbackTitle')}
-        className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 grid size-12 place-items-center rounded-full border bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:scale-95 motion-reduce:transition-none md:right-6 md:bottom-6"
-      >
-        <MessageSquareHeart className="size-5" />
-        {unread && <span className="absolute top-0.5 right-0.5 size-3 rounded-full bg-watermelon ring-2 ring-background" />}
-      </button>
+      {admin ? (
+        <Link to="/admin?tab=feedback" aria-label={label} className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 grid size-12 place-items-center rounded-full border bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:scale-95 motion-reduce:transition-none md:right-6 md:bottom-6">
+          {icon}
+        </Link>
+      ) : (
+        <button type="button" onClick={openDialog} aria-label={label} className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 grid size-12 place-items-center rounded-full border bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none active:scale-95 motion-reduce:transition-none md:right-6 md:bottom-6">
+          {icon}
+        </button>
+      )}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
@@ -176,37 +229,12 @@ export function FeedbackButton() {
           )}
 
           {view.kind === 'new' && (
-            <form
-              className="grid gap-3"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (text.trim()) create.mutate()
+            <NewFeedbackForm
+              onCreated={(th) => {
+                qc.setQueryData(['feedback', th.thread.id], th)
+                setView({ kind: 'thread', id: th.thread.id })
               }}
-            >
-              <div role="radiogroup" aria-label={t('feedbackKind')} className="grid grid-cols-2 gap-2">
-                {(['idea', 'bug'] as const).map((k) => (
-                  <button
-                    key={k}
-                    type="button"
-                    role="radio"
-                    aria-checked={kind === k}
-                    onClick={() => setKind(k)}
-                    className={cn(
-                      'flex h-11 items-center justify-center gap-2 rounded-xl border text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&>svg]:size-4',
-                      kind === k ? (k === 'bug' ? 'border-watermelon bg-watermelon-tint text-watermelon-ink' : 'border-honeydew bg-honeydew-tint text-honeydew-ink') : 'hover:bg-muted',
-                    )}
-                  >
-                    {k === 'bug' ? <Bug /> : <Lightbulb />}
-                    {t(k === 'bug' ? 'feedbackBug' : 'feedbackIdea')}
-                  </button>
-                ))}
-              </div>
-              <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={4000} autoFocus placeholder={t(kind === 'bug' ? 'feedbackPlaceholderBug' : 'feedbackPlaceholderIdea')} aria-label={t('feedbackNew')} className={textareaClass} />
-              <Button type="submit" className="h-11" disabled={!text.trim() || create.isPending}>
-                {create.isPending ? <Loader2 className="animate-spin" /> : <Send />}
-                {t('feedbackSend')}
-              </Button>
-            </form>
+            />
           )}
 
           {view.kind === 'thread' &&
