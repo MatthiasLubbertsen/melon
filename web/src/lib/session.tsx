@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Button } from '@/components/ui/button'
+import { Logo } from '@/components/Logo'
 import { api, type Account, type Session } from './api'
+import { useI18n } from './i18n'
 
 type SessionState = {
   session: Session
@@ -18,7 +21,13 @@ const STORAGE = 'melon.account'
 
 export function SessionProvider({ children, fallback }: { children: ReactNode; fallback: ReactNode }) {
   const qc = useQueryClient()
-  const q = useQuery({ queryKey: ['session'], queryFn: api.session, staleTime: 60_000 })
+  const q = useQuery({
+    queryKey: ['session'],
+    queryFn: api.session,
+    staleTime: 60_000,
+    // While the server cannot be reached, keep knocking.
+    refetchInterval: (query) => (query.state.status === 'error' ? 15_000 : false),
+  })
   const [activeId, setActiveId] = useState<string | null>(() => {
     try {
       return localStorage.getItem(STORAGE)
@@ -50,7 +59,7 @@ export function SessionProvider({ children, fallback }: { children: ReactNode; f
     return { session: q.data, accounts, active: accounts.find((a) => a.id === activeId) ?? accounts[0], setActive, reload, swap }
   }, [q.data, activeId, setActive, reload, swap])
 
-  if (!value) return <>{fallback}</>
+  if (!value) return q.isError ? <Unreachable retry={() => void q.refetch()} busy={q.isFetching} /> : <>{fallback}</>
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
 
@@ -58,4 +67,21 @@ export function useSession(): SessionState {
   const v = useContext(Ctx)
   if (!v) throw new Error('useSession outside provider')
   return v
+}
+
+/** Melon cannot start because the server cannot be reached and nothing is saved to show instead. */
+function Unreachable({ retry, busy }: { retry: () => void; busy: boolean }) {
+  const { t } = useI18n()
+  return (
+    <main className="grid min-h-dvh place-items-center px-6 text-center">
+      <div className="flex max-w-sm flex-col items-center gap-4">
+        <Logo className="text-6xl opacity-80 grayscale" />
+        <h1 className="text-xl font-semibold">{t('offlineTitle')}</h1>
+        <p className="text-muted-foreground">{t('offlineScreenText')}</p>
+        <Button disabled={busy} onClick={retry}>
+          {t('retry')}
+        </Button>
+      </div>
+    </main>
+  )
 }

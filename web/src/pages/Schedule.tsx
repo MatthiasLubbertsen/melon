@@ -16,7 +16,7 @@ import { Logo } from '@/components/Logo'
 import { PeopleSearch } from '@/components/PeopleSearch'
 import { ScheduleSearch, type SearchAction } from '@/components/ScheduleSearch'
 import { api, type Detention, type Lesson, type Person } from '@/lib/api'
-import { addDays, defaultDay, formatDay, formatTime, isoWeek, monday, today, weekNumber } from '@/lib/dates'
+import { addDays, defaultDay, formatDay, formatSaved, formatTime, isoWeek, monday, today, weekNumber } from '@/lib/dates'
 import { PinPrompt } from '@/components/PinPrompt'
 import { useNow, usePullToRefresh } from '@/lib/hooks'
 import { useI18n } from '@/lib/i18n'
@@ -159,6 +159,8 @@ export function Schedule() {
   const dayChanges = dayLessons.filter((l) => l.status !== 'scheduled')
   const fetchedAt = query.data?.meta.fetchedAt
   const stale = query.data?.meta.stale
+  // The server is down and this is the copy saved on this device.
+  const savedAt = query.data?.meta.cachedAt
   const expired = (query.error as { code?: string } | null)?.code === 'account_link_expired'
 
   const age = fetchedAt ? Math.max(0, Math.round((now - new Date(fetchedAt).getTime()) / 1000)) : null
@@ -428,7 +430,7 @@ export function Schedule() {
               <AccountMenu />
             </div>
             <button type="button" onClick={refresh} disabled={busy} className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label={t('refresh')}>
-              <span aria-live="polite" className="max-w-[9rem] truncate sm:max-w-none">{busy ? t('refreshing') : fetchedAt ? t('updated', { ago }) : ''}</span>
+              <span aria-live="polite" className="max-w-[9rem] truncate sm:max-w-none">{busy ? t('refreshing') : fetchedAt && !savedAt ? t('updated', { ago }) : ''}</span>
               <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
             </button>
             <span className="flex-1" />
@@ -535,7 +537,12 @@ export function Schedule() {
           {query.isError && !expired && (
             <Banner tone="watermelon" icon={<CloudOff />} title={error(query.error)} action={<Button variant="destructive" className="h-9" onClick={() => { void reload(); void query.refetch() }}>{t('retry')}</Button>} />
           )}
-          {stale && fetchedAt && (
+          {savedAt && (
+            <Banner tone="cantaloupe" icon={<CloudOff />} title={t('offlineTitle')}>
+              {t('staleText', { time: formatSaved(savedAt, locale) })}
+            </Banner>
+          )}
+          {stale && fetchedAt && !savedAt && (
             <Banner tone="cantaloupe" icon={<CloudOff />} title={t('staleTitle')}>
               {t('staleText', { time: formatTime(fetchedAt, locale) })}
             </Banner>

@@ -22,8 +22,10 @@ async function main() {
   // it shows (see session()).
   const pinPrompt = (page) => page.getByRole('dialog', { name: /Maak een pincode|Create a PIN/ })
 
-  async function session({ viewport, theme, lang = 'nl', keepPinPrompt = false }) {
-    const context = await browser.newContext({ viewport, deviceScaleFactor: SCALE, colorScheme: theme, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', hasTouch: viewport.width < 600 })
+  // Service workers are blocked unless a flow is about them: page.route() cannot
+  // see requests that a service worker answers, and many flows rely on it.
+  async function session({ viewport, theme, lang = 'nl', keepPinPrompt = false, serviceWorkers = 'block' }) {
+    const context = await browser.newContext({ serviceWorkers, viewport, deviceScaleFactor: SCALE, colorScheme: theme, locale: 'nl-NL', timezoneId: 'Europe/Amsterdam', hasTouch: viewport.width < 600 })
     await context.addInitScript(([l]) => localStorage.setItem('melon.lang', l), [lang])
     if (!keepPinPrompt) {
       await context.addInitScript(() => {
@@ -39,7 +41,8 @@ async function main() {
     page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`))
     page.on('console', (m) => {
       // The API reference probes for eval(); Melon's CSP rightly refuses it and the page works without.
-      if (m.type() === 'error' && !/script-src|Content Security Policy/.test(m.text())) problems.push(`console: ${m.text()}`)
+      // The offline flows break the connection on purpose.
+      if (m.type() === 'error' && !/script-src|Content Security Policy|ERR_INTERNET_DISCONNECTED|status of (502|503)/.test(m.text())) problems.push(`console: ${m.text()}`)
     })
     const shot = async (name) => {
       await page.waitForLoadState('networkidle')
@@ -590,6 +593,43 @@ async function main() {
     await page.getByRole('heading', { name: 'Te laat' }).waitFor()
     await page.getByRole('button', { name: /^Af \(/ }).click()
     await shot('17-homework-overdue-dark')
+    await context.close()
+  }
+
+  // The server is gone (Nest down): Melon still opens from its service worker, with the
+  // last schedule it saved, marked as possibly outdated.
+  for (const theme of ['light', 'dark']) {
+    console.log(`offline, ${theme}`)
+    const { context, page, shot } = await session({ viewport: phone, theme, serviceWorkers: 'allow' })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    // Once the service worker is in charge, load again so it saves what the app asks for.
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.reload()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.waitForLoadState('networkidle')
+    await context.setOffline(true)
+    await page.reload()
+    await page.getByText('Melon is even offline').waitFor()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await shot(`27-offline-schedule-${theme}`)
+    // And it picks up where it left off as soon as the server is back.
+    await context.setOffline(false)
+    await page.reload()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.getByText('Melon is even offline').waitFor({ state: 'detached' })
+    await context.close()
+  }
+
+  // Nothing saved yet and the server answers with the host's bare 502: a friendly screen instead.
+  for (const theme of ['light', 'dark']) {
+    console.log(`offline without a saved schedule, ${theme}`)
+    const { context, page, shot } = await session({ viewport: phone, theme })
+    await page.route('**/api/app/session', (route) => route.fulfill({ status: 502, contentType: 'text/html', body: '<h1>502 Bad Gateway</h1>' }))
+    await page.goto(BASE)
+    await page.getByRole('heading', { name: 'Melon is even offline' }).waitFor()
+    await shot(`28-offline-screen-${theme}`)
     await context.close()
   }
 

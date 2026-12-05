@@ -236,7 +236,12 @@ export type LogEntry = {
   /** The profile or feedback no longer exists. */
   targetGone: boolean
 }
-export type Meta = { fetchedAt?: string; stale?: boolean }
+export type Meta = {
+  fetchedAt?: string
+  stale?: boolean
+  /** Set when the service worker answered with its last saved copy because the server was unreachable: when it saved it (ms). */
+  cachedAt?: number
+}
 
 export class ApiError extends Error {
   code: string
@@ -265,7 +270,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (!res.ok || !json) {
     throw new ApiError(res.status, json?.error?.code ?? 'internal_error', json?.error?.message ?? res.statusText)
   }
-  return { data: json.data as T, meta: json.meta ?? {} }
+  const cachedAt = Number(res.headers.get('X-Melon-Cached-At'))
+  return { data: json.data as T, meta: { ...json.meta, ...(cachedAt > 0 && { cachedAt }) } }
 }
 
 const data = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data)

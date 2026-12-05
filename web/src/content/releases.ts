@@ -1,4 +1,4 @@
-import { ArrowUpToLine, CalendarClock, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,13 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'works-offline',
+    date: '2026-12-05',
+    icon: WifiOff,
+    nl: 'Melon opent nu ook als er even geen verbinding is, met je laatst geladen rooster.',
+    en: 'Melon now opens even without a connection, with the last schedule you loaded.',
+  },
   {
     id: 'teacher-classes',
     date: '2026-12-04',
