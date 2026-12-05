@@ -27,7 +27,8 @@ const PRECACHED = new Set(PRECACHE)
 const SESSION = '/api/app/session'
 const ACCOUNT_DATA = /^\/api\/v1\/accounts\/([^/]+)\/(schedule|homework|detentions|announcements)$/
 // Not pages of the app: the browser should get whatever the server says.
-const NOT_APP = /^\/(api|calendar|mcp|\.well-known)(\/|$)|^\/oauth\/(register|token|revoke)$/
+// Files (anything with an extension) are not pages either.
+const NOT_APP = /^\/(api|calendar|mcp|\.well-known)(\/|$)|^\/oauth\/(register|token|revoke)$|\.[a-z0-9]+$/i
 // Requests after which the cached copies belong to someone else (or no one).
 const IDENTITY_CHANGE = /^\/api\/app\/(login|logout|session|admin\/stop|admin\/profiles\/[^/]+\/impersonate|accounts\/[^/]+)$/
 
@@ -85,7 +86,8 @@ self.addEventListener('fetch', (event) => {
 // instead and the app finds its data on its own.
 async function openApp(req) {
   const res = await withTimeout(fetch(req), NAVIGATE_TIMEOUT)
-  if (res && res.status < 500) return res
+  // Melon's pages are HTML. A 5xx, or anything else (a host's plain "Bad Gateway", even with status 200), is not Melon.
+  if (res && res.status < 500 && /html/.test(res.headers.get('Content-Type') || '')) return res
   const shell = await (await caches.open(SHELL)).match(SHELL_URL)
   return shell || res || offlinePage()
 }
@@ -101,9 +103,10 @@ async function fromShell(req) {
 }
 
 // Network first. Melon's own answers, errors included, always pass through:
-// the app knows what to do with "Zermelo is unreachable". Only a server that
-// cannot be reached, or a bare 5xx page from the host in front of it, counts
-// as down.
+// the app knows what to do with "Zermelo is unreachable". Melon answers these
+// requests in JSON, so only a server that cannot be reached, or anything that
+// is not JSON (the host's bare 502 page, empty or not, with whatever status),
+// counts as down.
 async function readData(event, req, url) {
   const res = await withTimeout(fetch(req), DATA_TIMEOUT)
   if (res && !isOutage(res)) {
@@ -183,7 +186,7 @@ async function clearData() {
 const key = (url) => new Request(url.pathname + url.search)
 
 function isOutage(res) {
-  return res.status >= 500 && !/json/.test(res.headers.get('Content-Type') || '')
+  return !/json/.test(res.headers.get('Content-Type') || '')
 }
 
 // Resolves to null on a network error or when it takes too long.

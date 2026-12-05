@@ -41,10 +41,10 @@ function serviceWorker(): Plugin {
         for (const [name, chunk] of Object.entries(manifest)) if (chunk.isEntry) walk(name)
         const publicFiles = fs.readdirSync(path.join(root, 'public')).filter((f) => !f.startsWith('.'))
         const urls = ['/', ...[...files].sort().map((f) => `/${f}`), ...publicFiles.sort().map((f) => `/${f}`)]
-        const hash = createHash('sha256')
+        const template = fs.readFileSync(path.join(root, 'sw', 'sw.js'), 'utf8')
+        const hash = createHash('sha256').update(template)
         for (const url of urls) hash.update(url).update(fs.readFileSync(path.join(outDir, url === '/' ? 'index.html' : url)))
-        const sw = fs
-          .readFileSync(path.join(root, 'sw', 'sw.js'), 'utf8')
+        const sw = template
           .replace('__BUILD__', hash.digest('hex').slice(0, 12))
           .replace("/* __PRECACHE__ */ ['/']", JSON.stringify(urls))
         fs.writeFileSync(path.join(outDir, 'sw.js'), sw)
