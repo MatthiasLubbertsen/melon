@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Logo } from '@/components/Logo'
 import { api, type Account, type Session } from './api'
@@ -85,13 +86,20 @@ function Unreachable({ retry, busy, saved }: { retry: () => void; busy: boolean;
   const { t } = useI18n()
   const net = useUnreachable() === 'internet'
   return (
-    <main className="grid min-h-dvh place-items-center px-6 text-center">
-      <div className="flex max-w-sm flex-col items-center gap-4">
-        <Logo className="text-6xl opacity-80 grayscale" />
-        <h1 className="text-xl font-semibold">{t(net ? 'offlineTitleNet' : 'offlineTitle')}</h1>
-        <p className="text-muted-foreground">{t(net ? 'offlineScreenTextNet' : 'offlineScreenText')}</p>
-        {saved && <Button onClick={saved}>{t('offlineViewSaved')}</Button>}
-        <Button variant={saved ? 'outline' : 'default'} disabled={busy} onClick={retry}>
+    <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-8 px-5 py-10">
+      <header className="grid gap-3">
+        <Logo className="text-5xl" />
+        <h1 className="text-3xl font-semibold tracking-tight">{t(net ? 'offlineTitleNet' : 'offlineTitle')}</h1>
+        <p className="text-lg text-muted-foreground">{t(net ? 'offlineScreenTextNet' : 'offlineScreenText')}</p>
+      </header>
+      <div className="grid gap-3">
+        {saved && (
+          <Button className="h-12 text-base" onClick={saved}>
+            {t('offlineViewSaved')}
+          </Button>
+        )}
+        <Button variant={saved ? 'outline' : 'default'} className="h-12 text-base" disabled={busy} onClick={retry}>
+          {busy && <Loader2 className="animate-spin" />}
           {t('retry')}
         </Button>
       </div>

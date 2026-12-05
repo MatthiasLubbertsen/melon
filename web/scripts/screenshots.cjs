@@ -635,6 +635,24 @@ async function main() {
     await context.close()
   }
 
+  // A new version took over while Melon is open: a toast with a button to reload.
+  for (const theme of ['light', 'dark']) {
+    console.log(`update toast, ${theme}`)
+    const { context, page, shot } = await session({ viewport: phone, theme, serviceWorkers: 'allow' })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.reload()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller)
+    // The browser fires this when a new service worker takes over.
+    await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new Event('controllerchange')))
+    await page.getByText('Er is een nieuwe versie van Melon').waitFor()
+    await shot(`34-update-toast-${theme}`)
+    await context.close()
+  }
+
   // Melon itself is down while the internet is fine: Nest answers with its bare 502.
   // A small proxy in front of the demo server plays Nest, so the service worker sees a real answer.
   {
