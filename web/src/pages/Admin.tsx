@@ -1,16 +1,17 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, BookOpen, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChartColumn, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, LayoutDashboard, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Tags, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImportPeople } from '@/components/ImportPeople'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Section, Stat } from '@/components/adminBits'
+import { useCount, useFormat } from '@/lib/adminFormat'
 import { Avatar, Banner, Chip, ConfirmDialog, CopyField } from '@/components/bits'
 import { KindChip, NewFeedbackForm, ThreadRow, ThreadView } from '@/components/Feedback'
 import { PinInput } from '@/components/SignInForm'
@@ -18,65 +19,10 @@ import { api, type AdminAccount, type AdminOverview, type Planner, type AdminPro
 import { useDebounced } from '@/lib/hooks'
 import { useI18n, type Key } from '@/lib/i18n'
 import { useSession } from '@/lib/session'
+import { StatsTab } from '@/pages/AdminStats'
 import { cn } from '@/lib/utils'
 
-function Section({ title, text, action, children }: { title: string; text?: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-3">
-        <div className="grid gap-1">
-          <CardTitle className="text-base">{title}</CardTitle>
-          {text && <CardDescription>{text}</CardDescription>}
-        </div>
-        {action}
-      </CardHeader>
-      <CardContent className="grid grid-cols-1 gap-3">{children}</CardContent>
-    </Card>
-  )
-}
-
-function useFormat() {
-  const { locale } = useI18n()
-  return useMemo(() => {
-    const num = new Intl.NumberFormat(locale)
-    const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' })
-    const dayLong = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' })
-    const when = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-    const wd = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' })
-    const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' })
-    const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-    return {
-      n: (v: number) => num.format(v),
-      day: (iso: string) => day.format(new Date(iso)),
-      // "YYYY-MM-DD" is a calendar day, not an instant: read it at noon so no timezone moves it.
-      dayOnly: (d: string) => dayLong.format(new Date(`${d}T12:00:00`)),
-      when: (iso: string) => when.format(new Date(iso)),
-      time: (iso: string) => time.format(new Date(iso)),
-      longDay: (iso: string) => longDay.format(new Date(iso)),
-      // 0 is Monday. 2024-01-01 was a Monday.
-      weekday: (i: number) => wd.format(new Date(Date.UTC(2024, 0, 1 + i, 12))),
-    }
-  }, [locale])
-}
-
 // ---- Overview ----
-
-/** A count with the right singular or plural, in the locale's number format. */
-function useCount() {
-  const { t } = useI18n()
-  const f = useFormat()
-  return (base: string, n: number) => t(`${base}_${n === 1 ? 'one' : 'other'}` as Key, { n: f.n(n) })
-}
-
-function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="grid content-start gap-0.5 rounded-xl border bg-card p-3.5">
-      <span className="text-sm text-muted-foreground">{label}</span>
-      <span className="text-2xl font-semibold tabular-nums">{value}</span>
-      {sub && <span className="text-xs text-muted-foreground">{sub}</span>}
-    </div>
-  )
-}
 
 const CHANNELS: UsageChannel[] = ['session', 'api_key', 'oauth', 'calendar', 'admin']
 
@@ -278,49 +224,6 @@ function ActiveChart({ data }: { data: AdminOverview }) {
   )
 }
 
-/** Weekday by hour: darker means Melon was opened more often. */
-function OpenedHeatmap({ data }: { data: AdminOverview }) {
-  const { t } = useI18n()
-  const f = useFormat()
-  const heat = data.activity.heat
-  const weekdays = t('weekdaysShort').split(',')
-  const [hover, setHover] = useState<[number, number] | null>(null)
-  const max = Math.max(1, ...heat.flat())
-  const hour = (h: number) => String(h).padStart(2, '0')
-  return (
-    <Section title={t('heatTitle')} text={t('heatText')}>
-      <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite">
-        {hover ? t('heatTip', { day: weekdays[hover[0]], hour: hour(hover[1]), n: f.n(heat[hover[0]][hover[1]]) }) : ' '}
-      </p>
-      <div className="grid gap-0.5" onMouseLeave={() => setHover(null)}>
-        {heat.map((row, d) => (
-          <div key={d} className="grid grid-cols-[1.5rem_repeat(24,minmax(0,1fr))] items-center gap-0.5">
-            <span className="text-[11px] text-muted-foreground">{weekdays[d]}</span>
-            {row.map((n, h) => (
-              <div
-                key={h}
-                role="img"
-                aria-label={t('heatTip', { day: weekdays[d], hour: hour(h), n })}
-                onMouseEnter={() => setHover([d, h])}
-                className="aspect-square rounded-[3px] bg-muted"
-                style={n ? { background: `color-mix(in oklab, var(--color-honeydew) ${Math.max(20, (n / max) * 100)}%, transparent)` } : undefined}
-              />
-            ))}
-          </div>
-        ))}
-        <div className="grid grid-cols-[1.5rem_repeat(24,minmax(0,1fr))] gap-0.5 text-[10px] text-muted-foreground">
-          <span />
-          {Array.from({ length: 24 }, (_, h) => (
-            <span key={h} className="text-center">
-              {h % 6 === 0 ? h : ''}
-            </span>
-          ))}
-        </div>
-      </div>
-    </Section>
-  )
-}
-
 const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : 0)
 
 /** Homework and detentions added per day, stacked. Hovering or focusing a day shows its numbers above. */
@@ -482,7 +385,6 @@ function OverviewTab() {
       </div>
       <SignupsChart data={q.data} />
       <ActiveChart data={q.data} />
-      <OpenedHeatmap data={q.data} />
       <UsageChart data={q.data} />
       <Channels data={q.data} />
       <PlannerSection planner={q.data.planner} />
@@ -1414,6 +1316,17 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   )
 }
 
+/** A tab with its icon. On a phone only the open tab shows its name, so five of them always fit. */
+function AdminTab({ value, icon: Icon, label, children }: { value: string; icon: LucideIcon; label: string; children?: ReactNode }) {
+  return (
+    <TabsTrigger value={value} aria-label={label} className="group/tab min-w-0 flex-none gap-1.5 px-3 data-active:flex-1 sm:flex-1 sm:px-2">
+      <Icon className="size-4" aria-hidden="true" />
+      <span className="hidden truncate group-data-active/tab:inline sm:inline">{label}</span>
+      {children}
+    </TabsTrigger>
+  )
+}
+
 export default function Admin() {
   const { t } = useI18n()
   const { session } = useSession()
@@ -1438,16 +1351,19 @@ export default function Admin() {
       </header>
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
         <TabsList className="h-11 w-full">
-          <TabsTrigger value="overview">{t('tabOverview')}</TabsTrigger>
-          <TabsTrigger value="users">{t('tabUsers')}</TabsTrigger>
-          <TabsTrigger value="names">{t('tabNames')}</TabsTrigger>
-          <TabsTrigger value="feedback">
-            {t('tabFeedback')}
-            {unread > 0 && <span className="ml-1 grid h-5 min-w-5 place-items-center rounded-full bg-watermelon px-1 text-xs font-semibold text-white tabular-nums">{unread}</span>}
-          </TabsTrigger>
+          <AdminTab value="overview" icon={LayoutDashboard} label={t('tabOverview')} />
+          <AdminTab value="stats" icon={ChartColumn} label={t('tabStats')} />
+          <AdminTab value="users" icon={Users} label={t('tabUsers')} />
+          <AdminTab value="names" icon={Tags} label={t('tabNames')} />
+          <AdminTab value="feedback" icon={MessageSquare} label={t('tabFeedback')}>
+            {unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-watermelon px-1 text-xs font-semibold text-white tabular-nums">{unread}</span>}
+          </AdminTab>
         </TabsList>
         <TabsContent value="overview" className="grid gap-4">
           <OverviewTab />
+        </TabsContent>
+        <TabsContent value="stats" className="grid gap-4">
+          <StatsTab />
         </TabsContent>
         <TabsContent value="users" className="grid gap-3">
           <UsersTab />

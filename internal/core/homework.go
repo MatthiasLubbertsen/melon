@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/store"
 )
@@ -226,6 +227,7 @@ func (s *Service) AddHomework(ctx context.Context, p Principal, accountID, lesso
 		return Homework{}, err
 	}
 	h.CreatedAt, h.UpdatedAt = time.Now().Unix(), time.Now().Unix()
+	s.Count(analytics.HomeworkAdded, "")
 	return s.toHomework(h, true), nil
 }
 
@@ -253,7 +255,9 @@ func (s *Service) UpdateHomework(ctx context.Context, p Principal, accountID, id
 			return Homework{}, err
 		}
 	}
+	finished := false
 	if c.Done != nil {
+		finished = *c.Done && !h.Done
 		h.Done = *c.Done
 	}
 	switch {
@@ -274,6 +278,9 @@ func (s *Service) UpdateHomework(ctx context.Context, p Principal, accountID, id
 		return Homework{}, err
 	}
 	h.UpdatedAt = time.Now().Unix()
+	if finished {
+		s.Count(analytics.HomeworkDone, "")
+	}
 	return s.toHomework(h, true), nil
 }
 

@@ -4,6 +4,7 @@ import { ArrowRight, CalendarDays, CalendarRange, CalendarX, Clock, CornerDownLe
 import { api, type Homework, type Lesson } from '@/lib/api'
 import { addDays, defaultDay, formatDay, formatTime, isoWeek, monday, today, weekNumber } from '@/lib/dates'
 import { useI18n } from '@/lib/i18n'
+import { trackEvent } from '@/lib/track'
 import { buildIndex, parse, search, type Chip, type Result } from '@/lib/search'
 import { cn } from '@/lib/utils'
 
@@ -165,6 +166,7 @@ export function ScheduleSearch({ accountId, person, homework, onAction }: { acco
   }, [open, close])
 
   const run = (r: Result) => {
+    if (r.kind !== 'missing') trackEvent('search', 'schedule')
     switch (r.kind) {
       case 'plan':
         // Opened right here, in the click, so no popup blocker gets in the way.

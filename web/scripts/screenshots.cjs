@@ -535,9 +535,60 @@ async function main() {
     await signups.waitFor()
     await signups.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
     await shot('23-admin-growth-light')
-    const heat = page.getByText('Wanneer wordt Melon geopend?')
-    await heat.evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }) ?? el.scrollIntoView({ block: 'start' }))
+    // Statistics. A few visitors first, each in their own browser (device and
+    // referrer), with a user agent that is not a crawler's. The same flow as real
+    // visitors: open the demo and look at the schedule.
+    const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+    const safariPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
+    const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0'
+    for (const [ua, mobile, referer] of [
+      [safariPhone, true, undefined],
+      [safariPhone, true, undefined],
+      [chrome, false, 'https://www.google.com/'],
+      [safariPhone, true, 'https://wa.me/'],
+      [firefox, false, undefined],
+      [chrome, false, 'https://github.com/'],
+      [chrome, false, undefined],
+      [safariPhone, true, undefined],
+    ]) {
+      const visitor = await browser.newContext({ viewport: mobile ? phone : desktop, userAgent: ua, hasTouch: mobile, locale: 'nl-NL' })
+      const v = await visitor.newPage()
+      await v.goto(BASE, { referer })
+      await v.getByRole('button', { name: 'Bekijk de demo' }).click()
+      await v.locator('[data-status]:visible').first().waitFor()
+      await v.waitForTimeout(500)
+      await v.close() // the browser reports how long the page was in view
+      await visitor.close()
+    }
+    await page.getByRole('tab', { name: 'Statistieken' }).click()
+    await page.getByText('Bezoeken per dag', { exact: true }).waitFor()
+    await shot('30-admin-stats-light')
+    const card = (title) => page.getByText(title, { exact: true }).evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }))
+    // The map: pick the town the demo school is in (PDOK's place search). The
+    // statistics are still worth a screenshot if that service is down.
+    await card('Waar Melon gebruikt wordt')
+    try {
+      const row = page.locator('li', { hasText: 'demo' }).filter({ has: page.getByRole('button', { name: 'Plaats kiezen' }) }).first()
+      await row.getByRole('button', { name: 'Plaats kiezen' }).click()
+      await row.getByPlaceholder(/Zoek een plaats/).fill('Barneveld')
+      await row.locator('ul button', { hasText: /^Barneveld/ }).first().click({ timeout: 8000 })
+      await row.getByRole('button', { name: 'Opslaan' }).click()
+      await row.getByRole('button', { name: 'Opslaan' }).waitFor({ state: 'detached' })
+      await page.locator('svg circle[role="img"]').first().waitFor({ timeout: 8000 })
+      // A fresh demo has nobody active in the last 30 days yet; all profiles always count.
+      await page.getByRole('button', { name: 'Alle profielen' }).click()
+      await page.waitForTimeout(5500) // the toast goes
+    } catch (e) {
+      console.log(`  (no school place for the map screenshot: ${String(e).split('\n')[0]})`)
+    }
+    await shot('31-admin-stats-places-light')
+    // The heatmap lives here now: profiles that opened Melon, visits or page views.
+    await card('Wanneer wordt Melon geopend?')
+    await page.getByRole('button', { name: 'Bezoeken', exact: true }).click()
     await shot('24-admin-opened-light')
+    await card('Wat mensen doen')
+    await shot('32-admin-stats-events-light')
+    await page.getByRole('tab', { name: 'Overzicht' }).click()
 
     // The log sits behind a button in the header, not in the tabs. Make a few
     // entries first: a teacher name, a subject name and a profile looked at.

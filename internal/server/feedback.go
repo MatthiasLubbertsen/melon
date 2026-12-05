@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/core"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/store"
@@ -160,6 +161,7 @@ func (s *Server) handleCreateFeedback(w http.ResponseWriter, r *http.Request, p 
 		writeErr(w, err)
 		return
 	}
+	s.Core.Count(analytics.FeedbackSent, body.Kind)
 	s.writeThread(w, r, id, p.UserID, false, http.StatusCreated)
 }
 

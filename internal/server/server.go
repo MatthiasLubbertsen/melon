@@ -19,6 +19,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/matthiaslubbertsen/melon/internal/core"
+	"github.com/matthiaslubbertsen/melon/internal/places"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/store"
 )
@@ -44,7 +45,9 @@ type Server struct {
 	DefaultSchool string
 	Version       string
 	// Admins may open the admin dashboard (MELON_ADMINS).
-	Admins  Admins
+	Admins Admins
+	// Places finds towns for the statistics map (PDOK).
+	Places  places.Client
 	Static  fs.FS  // built web app
 	OpenAPI []byte // openapi.yaml
 
@@ -104,6 +107,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/app/logout", s.sessionOnly(s.handleSignOut))
 	mux.HandleFunc("PUT /api/app/pin", s.sessionOnly(s.handleSetPIN))
 	mux.HandleFunc("PUT /api/app/releases/seen", s.sessionOnly(s.handleReleasesSeen))
+	mux.HandleFunc("POST /api/app/track", s.handleTrack)
 	mux.HandleFunc("DELETE /api/app/pin", s.sessionOnly(s.handleClearPIN))
 	mux.HandleFunc("POST /api/app/accounts", s.handleLink)
 	mux.HandleFunc("POST /api/app/demo", s.handleDemo)
@@ -222,11 +226,15 @@ func (s *Server) janitor() {
 	}
 }
 
-// flushUsage moves the schedule counters to the database once a minute.
+// flushUsage moves the schedule counters and the statistics to the database
+// once a minute.
 func (s *Server) flushUsage() {
 	for range time.Tick(time.Minute) {
 		if err := s.Core.Usage.Flush(context.Background(), s.Store); err != nil {
 			slog.Warn("cannot save usage counters", "err", err)
+		}
+		if err := s.Core.Analytics.Flush(context.Background(), s.Store); err != nil {
+			slog.Warn("cannot save statistics", "err", err)
 		}
 	}
 }

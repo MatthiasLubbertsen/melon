@@ -132,6 +132,9 @@ func (s *Server) audit(ctx context.Context, p core.Principal, action, target, de
 
 func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/app/admin/overview", s.adminOnly(s.handleAdminOverview))
+	mux.HandleFunc("GET /api/app/admin/analytics", s.adminOnly(s.handleAdminAnalytics))
+	mux.HandleFunc("GET /api/app/admin/places", s.adminOnly(s.handleAdminPlaces))
+	mux.HandleFunc("PUT /api/app/admin/schools/{school}/places", s.adminOnly(s.handleAdminSetSchoolPlaces))
 	mux.HandleFunc("GET /api/app/admin/profiles", s.adminOnly(s.handleAdminProfiles))
 	mux.HandleFunc("GET /api/app/admin/profiles/{id}", s.adminOnly(s.handleAdminProfile))
 	mux.HandleFunc("DELETE /api/app/admin/profiles/{id}", s.adminOnly(s.handleAdminDeleteProfile))

@@ -15,6 +15,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/matthiaslubbertsen/melon/api"
+	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/core"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/server"
@@ -99,7 +100,13 @@ func run() error {
 	if demo {
 		up.Demo = zermelo.Demo{Loc: loc}
 	}
-	svc := &core.Service{Store: db, Up: up, Cache: zermelo.NewCache(), Box: box, Loc: loc, Demo: demo, Usage: core.NewUsage()}
+	svc := &core.Service{Store: db, Up: up, Cache: zermelo.NewCache(), Box: box, Loc: loc, Demo: demo, Usage: core.NewUsage(), Analytics: analytics.New()}
+	// The first start with statistics counts the homework and feedback already stored.
+	if n, err := db.BackfillEvents(context.Background(), time.Now().Unix(), func(t int64) string { return time.Unix(t, 0).In(loc).Format(time.DateOnly) }); err != nil {
+		slog.Warn("cannot count earlier events", "err", err)
+	} else if n > 0 {
+		slog.Info("counted earlier homework and feedback", "events", n)
+	}
 	srv := &server.Server{
 		Core: svc, Store: db,
 		PublicURL:  strings.TrimRight(env("MELON_PUBLIC_URL", ""), "/"),
@@ -126,5 +133,8 @@ func run() error {
 		return err
 	}
 	// Keep the last minute of usage counts.
+	if err := svc.Analytics.Flush(context.Background(), db); err != nil {
+		slog.Warn("cannot save statistics", "err", err)
+	}
 	return svc.Usage.Flush(context.Background(), db)
 }

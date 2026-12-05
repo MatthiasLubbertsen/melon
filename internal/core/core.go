@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/store"
 	"github.com/matthiaslubbertsen/melon/internal/subjects"
@@ -72,6 +73,8 @@ type Service struct {
 	Demo  bool
 	// Usage counts schedule traffic for the admin overview; nil counts nothing.
 	Usage *Usage
+	// Analytics counts named events (homework added, ...); nil counts nothing.
+	Analytics *analytics.Tracker
 }
 
 const (
@@ -1001,6 +1004,12 @@ func mondayOf(t time.Time) time.Time {
 }
 
 // Today returns midnight today in the school timezone.
+// Count notes that something happened, for the admin's statistics. It says
+// nothing about who did it.
+func (s *Service) Count(event, detail string) {
+	s.Analytics.Event(s.Today().Format(time.DateOnly), event, detail)
+}
+
 func (s *Service) Today() time.Time {
 	n := time.Now().In(s.Loc)
 	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, s.Loc)
@@ -1238,7 +1247,11 @@ func (s *Service) SetSubject(ctx context.Context, p Principal, accountID, code, 
 	if code == "" || len(code) > 32 || name == "" || len(name) > 80 {
 		return Errf(http.StatusBadRequest, "invalid_request", "A subject needs a code (max 32 characters) and a name (max 80).")
 	}
-	return s.Store.SetSubjectOverride(ctx, a.ID, code, name)
+	if err := s.Store.SetSubjectOverride(ctx, a.ID, code, name); err != nil {
+		return err
+	}
+	s.Count(analytics.SubjectRename, "")
+	return nil
 }
 
 func (s *Service) ResetSubject(ctx context.Context, p Principal, accountID, code string) error {

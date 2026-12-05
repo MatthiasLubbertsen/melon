@@ -114,6 +114,14 @@ var adminTools = []mcpTool{
 		},
 	},
 	{
+		Name: "admin_analytics", Title: "Admin: statistics",
+		Description: "How Melon is used over the last 30 days: page views and visits per day, top pages, where visitors came from, devices, browsers, operating systems, how long visits last, heatmaps by weekday and hour, and how often named events happened (homework added or finished, subjects renamed, searches, release notes seen, feedback sent, theme and language changes). Also, per school, its profiles and active profiles and the town it stands in. Nothing identifies a person.",
+		InputSchema: schema(nil, map[string]any{}), Annotations: adminReadOnly,
+		run: func(ctx context.Context, s *Server, _ core.Principal, _ mcpArgs) (any, error) {
+			return s.analytics(ctx)
+		},
+	},
+	{
 		Name: "admin_suggestions", Title: "Admin: name suggestions",
 		Description: "Subject and teacher names users set on their own accounts that differ from what everyone gets now (the global subject names and the per-school teacher names), with how many profiles agree and the current name.",
 		InputSchema: schema(nil, map[string]any{}), Annotations: adminReadOnly,

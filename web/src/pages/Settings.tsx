@@ -19,6 +19,7 @@ import { PinForm } from '@/components/PinForm'
 import { api, type Account, type ApiKey, type Grant } from '@/lib/api'
 import { useI18n, type Lang } from '@/lib/i18n'
 import { useSession } from '@/lib/session'
+import { trackEvent } from '@/lib/track'
 import { cn } from '@/lib/utils'
 
 function Section({ title, text, action, children }: { title: string; text?: string; action?: ReactNode; children: ReactNode }) {
@@ -278,13 +279,13 @@ function LookTab() {
   return (
     <>
       <Section title={t('language')}>
-        <Choice<Lang> label={t('language')} value={lang} onChange={setLang} options={[{ value: 'nl', label: 'Nederlands' }, { value: 'en', label: 'English' }]} />
+        <Choice<Lang> label={t('language')} value={lang} onChange={(l) => (setLang(l), trackEvent('language', l))} options={[{ value: 'nl', label: 'Nederlands' }, { value: 'en', label: 'English' }]} />
       </Section>
       <Section title={t('theme')}>
         <Choice
           label={t('theme')}
           value={theme ?? 'system'}
-          onChange={setTheme}
+          onChange={(v) => (setTheme(v), trackEvent('theme', v === 'dark' || v === 'light' ? v : 'system'))}
           options={[
             { value: 'system', label: t('themeSystem'), icon: <Monitor /> },
             { value: 'light', label: t('themeLight'), icon: <Sun /> },
