@@ -1,5 +1,6 @@
 // Thin client for Melon's own API. The web app uses the same public REST API
 // as everyone else (with its session cookie), plus /api/app for management.
+import { setUnreachable } from './offline'
 
 export type Account = {
   id: string
@@ -263,14 +264,19 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
+    setUnreachable(true)
     throw new ApiError(0, 'offline', 'offline')
   }
-  if (res.status === 204) return { data: undefined as T, meta: {} }
+  if (res.status === 204) {
+    setUnreachable(false)
+    return { data: undefined as T, meta: {} }
+  }
   const json = await res.json().catch(() => null)
+  const cachedAt = Number(res.headers.get('X-Melon-Cached-At'))
+  setUnreachable(cachedAt > 0 || json?.error?.code === 'offline')
   if (!res.ok || !json) {
     throw new ApiError(res.status, json?.error?.code ?? 'internal_error', json?.error?.message ?? res.statusText)
   }
-  const cachedAt = Number(res.headers.get('X-Melon-Cached-At'))
   return { data: json.data as T, meta: { ...json.meta, ...(cachedAt > 0 && { cachedAt }) } }
 }
 

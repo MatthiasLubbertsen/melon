@@ -30,6 +30,12 @@ export function isoWeek(day: string): string {
   return `${year}-W${pad(week)}`
 }
 
+/** The Monday of an ISO week: "2026-W50" is "2026-12-07". */
+export function weekStart(week: string): string {
+  const [year, n] = week.split('-W').map(Number)
+  return addDays(monday(`${year}-01-04`), (n - 1) * 7)
+}
+
 export const weekNumber = (day: string) => Number(isoWeek(day).slice(-2))
 
 /** The first school day to show: today, or Monday when it is weekend. */

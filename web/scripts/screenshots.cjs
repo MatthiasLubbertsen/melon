@@ -614,11 +614,43 @@ async function main() {
     await page.getByText('Melon is even offline').waitFor()
     await page.locator('[data-status]:visible').first().waitFor()
     await shot(`27-offline-schedule-${theme}`)
+    // A week that was never opened is not saved: say so, and offer one that is.
+    await page.getByRole('button', { name: 'Volgende week' }).click()
+    await page.getByText('niet op dit apparaat bewaard').waitFor()
+    await shot(`29-offline-week-not-saved-${theme}`)
+    await page.getByRole('button', { name: /^Naar week \d+$/ }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.getByText('niet op dit apparaat bewaard').waitFor({ state: 'detached' })
     // And it picks up where it left off as soon as the server is back.
     await context.setOffline(false)
     await page.reload()
     await page.locator('[data-status]:visible').first().waitFor()
     await page.getByText('Melon is even offline').waitFor({ state: 'detached' })
+    await context.close()
+  }
+
+  // Without a connection a PIN cannot be set: the dialog says so instead of failing.
+  for (const theme of ['light', 'dark']) {
+    console.log(`offline pin prompt, ${theme}`)
+    const { context, page, shot } = await session({ viewport: phone, theme, serviceWorkers: 'allow', keepPinPrompt: true })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await pinPrompt(page).waitFor()
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    await page.getByRole('button', { name: 'Later' }).click()
+    await page.reload()
+    await pinPrompt(page).waitFor()
+    await page.waitForLoadState('networkidle')
+    await page.getByRole('button', { name: 'Later' }).click()
+    await page.reload()
+    await pinPrompt(page).waitFor()
+    await context.setOffline(true)
+    await page.reload()
+    await pinPrompt(page).waitFor()
+    await page.getByText('Je kunt nu geen pincode instellen').waitFor()
+    await page.getByRole('textbox').first().fill('1234')
+    if (!(await pinPrompt(page).getByRole('button', { name: 'Opslaan' }).isDisabled())) throw new Error('Opslaan should be disabled offline')
+    await shot(`30-offline-pin-${theme}`)
     await context.close()
   }
 

@@ -6,7 +6,7 @@
 // data cache, which is only ever a fallback.
 //
 // What is cached, and why:
-//   app shell      precached per build, served when the server is down
+//   app files      precached per build, served when the server is down
 //   /assets/*      content-hashed, so cache first is always right
 //   schedule etc.  network first; the last good copy is the fallback when the
 //                  server is unreachable, and says how old it is
@@ -17,9 +17,9 @@
 const BUILD = '__BUILD__'
 const PRECACHE = /* __PRECACHE__ */ ['/']
 
-const SHELL = `melon-shell-${BUILD}`
+const APP = `melon-app-${BUILD}`
 const DATA = 'melon-data'
-const SHELL_URL = '/'
+const APP_URL = '/'
 const PRECACHED = new Set(PRECACHE)
 
 // Reads that are worth showing when the server is gone. Everything else fails
@@ -40,7 +40,7 @@ const CACHED_AT = 'X-Melon-Cached-At'
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
-      const cache = await caches.open(SHELL)
+      const cache = await caches.open(APP)
       // 'reload' skips the HTTP cache, so a build is never assembled from old files.
       // One failed file fails the install, and the previous version keeps running.
       await cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' })))
@@ -53,7 +53,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       for (const name of await caches.keys()) {
-        if (name.startsWith('melon-shell-') && name !== SHELL) await caches.delete(name)
+        if (name.startsWith('melon-app-') && name !== APP) await caches.delete(name)
       }
       await self.clients.claim()
     })(),
@@ -82,22 +82,22 @@ self.addEventListener('fetch', (event) => {
 })
 
 // A page the browser opens: always ask the server first, so a deploy shows up
-// at once. If it is down (or too slow, or answers 5xx) the cached shell opens
+// at once. If it is down (or too slow, or answers 5xx) the saved app files open
 // instead and the app finds its data on its own.
 async function openApp(req) {
   const res = await withTimeout(fetch(req), NAVIGATE_TIMEOUT)
   // Melon's pages are HTML. A 5xx, or anything else (a host's plain "Bad Gateway", even with status 200), is not Melon.
   if (res && res.status < 500 && /html/.test(res.headers.get('Content-Type') || '')) return res
-  const shell = await (await caches.open(SHELL)).match(SHELL_URL)
-  return shell || res || offlinePage()
+  const app = await (await caches.open(APP)).match(APP_URL)
+  return app || res || offlinePage()
 }
 
 async function fromShell(req) {
-  const cache = await caches.open(SHELL)
+  const cache = await caches.open(APP)
   const hit = await cache.match(req)
   if (hit) return hit
   const res = await fetch(req)
-  // Chunks the shell did not list (the admin page, say) are kept for next time.
+  // Chunks the precache did not list (the admin page, say) are kept for next time.
   if (res.ok && req.url.includes('/assets/')) await cache.put(req, res.clone())
   return res
 }
@@ -194,7 +194,7 @@ function withTimeout(promise, ms) {
   return Promise.race([promise.catch(() => null), new Promise((resolve) => setTimeout(resolve, ms, null))])
 }
 
-// Only reached if the shell cache is somehow empty.
+// Only reached if the saved app files are somehow missing.
 function offlinePage() {
   const nl = (self.navigator.language || '').startsWith('nl')
   const title = nl ? 'Melon is even offline' : 'Melon is offline for a moment'

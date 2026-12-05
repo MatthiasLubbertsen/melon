@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { PinInput } from '@/components/SignInForm'
 import { api } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
+import { useUnreachable } from '@/lib/offline'
 import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -25,6 +26,7 @@ export function PinForm({ onSaved, secondary, children }: { onSaved: () => void;
     return (current || accounts[0]).id
   })
   const [pin, setPin] = useState('')
+  const offline = useUnreachable()
   const save = useMutation({
     mutationFn: () => api.setPin(accountId, pin),
     onSuccess: async (l) => {
@@ -39,7 +41,7 @@ export function PinForm({ onSaved, secondary, children }: { onSaved: () => void;
       className="grid gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        if (pin.length === 4 && !save.isPending) save.mutate()
+        if (pin.length === 4 && !save.isPending && !offline) save.mutate()
       }}
     >
       {children}
@@ -58,13 +60,13 @@ export function PinForm({ onSaved, secondary, children }: { onSaved: () => void;
       <div className="grid gap-1.5">
         <Label htmlFor="new-pin">{t('pinNew')}</Label>
         <PinInput id="new-pin" value={pin} onChange={setPin} autoComplete="new-password" autoFocus aria-describedby="new-pin-hint" aria-invalid={save.isError} />
-        <p id="new-pin-hint" className={save.isError ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
-          {save.isError ? error(save.error) : t('pinNewHint')}
+        <p id="new-pin-hint" className={save.isError || offline ? 'text-sm text-destructive' : 'text-sm text-muted-foreground'}>
+          {offline ? t('pinOffline') : save.isError ? error(save.error) : t('pinNewHint')}
         </p>
       </div>
       <DialogFooter>
         {secondary}
-        <Button type="submit" className="h-11" disabled={pin.length !== 4 || save.isPending}>
+        <Button type="submit" className="h-11" disabled={pin.length !== 4 || save.isPending || offline}>
           {save.isPending && <Loader2 className="animate-spin" />}
           {t('save')}
         </Button>
