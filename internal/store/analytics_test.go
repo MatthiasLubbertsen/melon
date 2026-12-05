@@ -61,3 +61,30 @@ func TestBackfillEventsCountsHistoryOnce(t *testing.T) {
 		t.Fatalf("a second run counted %d, %v", again, err)
 	}
 }
+
+func TestEnsureSchoolPlacesOnlyFillsAnEmptyMap(t *testing.T) {
+	ctx := context.Background()
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	town := []SchoolPlace{{ID: "wpl-134b7b7d7d6796792b8939608c130b46", Name: "Barneveld", Lat: 52.14, Lon: 5.58}}
+	if err := s.EnsureSchoolPlaces(ctx, "demo", town); err != nil {
+		t.Fatal(err)
+	}
+	// Someone removes it: the next start must not put it back while other schools have places.
+	if err := s.SetSchoolPlaces(ctx, "jfc", town); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetSchoolPlaces(ctx, "demo", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.EnsureSchoolPlaces(ctx, "demo", town); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.SchoolPlaces(ctx)
+	if err != nil || len(got["demo"]) != 0 || len(got["jfc"]) != 1 {
+		t.Fatalf("places: %v %v", got, err)
+	}
+}

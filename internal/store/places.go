@@ -98,3 +98,14 @@ func (s *Store) SchoolReach(ctx context.Context, since int64) ([]SchoolReach, er
 	})
 	return out, rows.Err()
 }
+
+// EnsureSchoolPlaces gives a school its places when no school has any yet. A
+// demo server uses it so its map is not empty on the first start; once anyone
+// has set a place, it leaves everything alone.
+func (s *Store) EnsureSchoolPlaces(ctx context.Context, school string, places []SchoolPlace) error {
+	var n int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM school_places`).Scan(&n); err != nil || n > 0 {
+		return err
+	}
+	return s.SetSchoolPlaces(ctx, school, places)
+}

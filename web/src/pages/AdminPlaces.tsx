@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { MapPin, Pencil, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { Section } from '@/components/adminBits'
+import { Collapse } from '@/components/Collapse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -43,6 +44,7 @@ export function PlacesSection({ data }: { data: AdminAnalytics }) {
     label: t('placesTip', { place: r.place.name, n: count(metric === 'active' ? 'cntActive' : 'cntProfiles', Math.round(r.value)), schools: r.schools.join(', ') }),
   }))
   const unplaced = data.schools.filter((s) => s.places.length === 0)
+  const placed = data.schools.filter((s) => s.places.length > 0)
   const shownProfiles = data.schools.reduce((a, s) => a + s[metric], 0)
   const placedProfiles = data.schools.filter((s) => s.places.length > 0).reduce((a, s) => a + s[metric], 0)
 
@@ -63,35 +65,53 @@ export function PlacesSection({ data }: { data: AdminAnalytics }) {
         <p className="text-sm text-muted-foreground">{t('placesNone')}</p>
       )}
       {points.length > 0 && shownProfiles > placedProfiles && <p className="text-xs text-muted-foreground">{t('placesMissing', { n: f.n(shownProfiles - placedProfiles) })}</p>}
-      <ul className="grid gap-2">
-        {data.schools.map((s) => (
-          <li key={s.school} className={cn('grid gap-2 rounded-xl border p-3', s.places.length === 0 && 'border-dashed')}>
-            <div className="flex items-center justify-between gap-3">
-              <div className="grid min-w-0 gap-0.5">
-                <span className="truncate font-medium">{s.school}</span>
-                <span className="text-xs text-muted-foreground">{t('placesSchoolStat', { active: count('cntActive', s.active), all: count('cntProfiles', s.profiles) })}</span>
-              </div>
-              <Button variant={s.places.length ? 'ghost' : 'outline'} size="sm" className="shrink-0" onClick={() => setEditing(editing === s.school ? null : s.school)} aria-expanded={editing === s.school}>
-                {s.places.length ? <Pencil className="size-4" /> : <MapPin className="size-4" />}
-                {s.places.length ? t('placesEdit') : t('placesSet')}
-              </Button>
-            </div>
-            {s.places.length > 0 && editing !== s.school && (
-              <p className="flex flex-wrap gap-1.5">
-                {s.places.map((p) => (
-                  <span key={p.id} className="rounded-full bg-muted px-2.5 py-1 text-xs">
-                    {p.name}
-                    {p.municipality && p.municipality !== p.name ? <span className="text-muted-foreground"> · {p.municipality}</span> : null}
-                  </span>
-                ))}
-              </p>
-            )}
-            {editing === s.school && <PlaceEditor school={s.school} current={s.places} onDone={() => setEditing(null)} />}
-          </li>
-        ))}
-      </ul>
+      {unplaced.length > 0 && <SchoolList schools={unplaced} editing={editing} setEditing={setEditing} />}
       {unplaced.length > 0 && <p className="text-xs text-muted-foreground">{t('placesUnplaced', { n: f.n(unplaced.length) })}</p>}
+      {placed.length > 0 && (
+        <Collapse icon={<MapPin className="size-4 shrink-0 text-honeydew-ink" />} title={t('placesPlacedList', { n: f.n(placed.length) })}>
+          <div className="px-3 pt-1 pb-2">
+            <SchoolList schools={placed} editing={editing} setEditing={setEditing} />
+          </div>
+        </Collapse>
+      )}
     </Section>
+  )
+}
+
+type School = AdminAnalytics['schools'][number]
+
+/** The schools with their town, and the editor under the one being changed. */
+function SchoolList({ schools, editing, setEditing }: { schools: School[]; editing: string | null; setEditing: (school: string | null) => void }) {
+  const { t } = useI18n()
+  const count = useCount()
+  return (
+    <ul className="grid gap-2">
+      {schools.map((s) => (
+        <li key={s.school} className={cn('grid gap-2 rounded-xl border p-3', s.places.length === 0 && 'border-dashed')}>
+          <div className="flex items-center justify-between gap-3">
+            <div className="grid min-w-0 gap-0.5">
+              <span className="truncate font-medium">{s.school}</span>
+              <span className="text-xs text-muted-foreground">{t('placesSchoolStat', { active: count('cntActive', s.active), all: count('cntProfiles', s.profiles) })}</span>
+            </div>
+            <Button variant={s.places.length ? 'ghost' : 'outline'} className="h-10 shrink-0" onClick={() => setEditing(editing === s.school ? null : s.school)} aria-expanded={editing === s.school}>
+              {s.places.length ? <Pencil className="size-4" /> : <MapPin className="size-4" />}
+              {s.places.length ? t('placesEdit') : t('placesSet')}
+            </Button>
+          </div>
+          {s.places.length > 0 && editing !== s.school && (
+            <p className="flex flex-wrap gap-1.5">
+              {s.places.map((p) => (
+                <span key={p.id} className="rounded-full bg-muted px-2.5 py-1 text-xs">
+                  {p.name}
+                  {p.municipality && p.municipality !== p.name ? <span className="text-muted-foreground"> · {p.municipality}</span> : null}
+                </span>
+              ))}
+            </p>
+          )}
+          {editing === s.school && <PlaceEditor school={s.school} current={s.places} onDone={() => setEditing(null)} />}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -130,7 +150,7 @@ function PlaceEditor({ school, current, onDone }: { school: string; current: Sch
           ))}
         </p>
       )}
-      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('placesSearch')} aria-label={t('placesSearch')} autoComplete="off" maxLength={60} className="h-10" />
+      <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t('placesSearch')} aria-label={t('placesSearch')} autoComplete="off" maxLength={60} className="h-10 text-base" />
       {found.isError && <p className="text-xs text-destructive">{t('placesSearchFailed')}</p>}
       {options.length > 0 && (
         <ul className="grid overflow-hidden rounded-lg border">
@@ -146,10 +166,10 @@ function PlaceEditor({ school, current, onDone }: { school: string; current: Sch
       )}
       {query.length >= 2 && found.data && options.length === 0 && found.data.length === 0 && <p className="text-xs text-muted-foreground">{t('placesNoMatch')}</p>}
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" onClick={onDone}>
+        <Button variant="ghost" className="h-10" onClick={onDone}>
           {t('cancel')}
         </Button>
-        <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
+        <Button className="h-10" disabled={save.isPending} onClick={() => save.mutate()}>
           {t('save')}
         </Button>
       </div>
