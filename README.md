@@ -157,3 +157,9 @@ it only counts once it is linked, and linking proves it with Zermelo.
   own user, the account gets a search bar.
 - **MCP auth** is OAuth 2.1 with dynamic client registration, mandatory PKCE,
   one-hour access tokens and rotating refresh tokens.
+
+## License
+
+Melon is licensed under the [Apache License 2.0](LICENSE). Copyright 2026
+Matthias Lubbertsen. The license also applies to all earlier versions in this
+repository's history.
