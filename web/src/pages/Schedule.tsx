@@ -207,14 +207,60 @@ export function Schedule() {
   }
 
   // Swiping the row of days goes to the next or previous week, on the same weekday (like Magister).
-  // The week it heads for starts loading as soon as the finger moves sideways.
-  const { ref: weekRef, ...weekSwipe } = useWeekSwipe<HTMLElement>(
+  // The weeks on either side sit next to the row, so a swipe drags them in and nothing is ever empty.
+  // Their lessons come from the cache (for the change dots) and start loading when a finger touches the row.
+  const keyFor = useCallback((w: string) => ['schedule', account.id, w, person?.code ?? '', lang], [account.id, person, lang])
+  const fetchWeek = useCallback((w: string) => () => api.schedule(account.id, { week: w, person: person?.code, lang }), [account.id, person, lang])
+  const prevWeek = isoWeek(addDays(day, -7))
+  const nextWeek = isoWeek(addDays(day, 7))
+  const prevQuery = useQuery({ queryKey: keyFor(prevWeek), queryFn: fetchWeek(prevWeek), enabled: false })
+  const nextQuery = useQuery({ queryKey: keyFor(nextWeek), queryFn: fetchWeek(nextWeek), enabled: false })
+  const { ref: weekRef, ...weekSwipe } = useWeekSwipe<HTMLDivElement>(
     (dir) => setDay((d) => addDays(d, 7 * dir)),
-    (dir) => {
-      const w = isoWeek(addDays(day, 7 * dir))
-      void qc.prefetchQuery({ queryKey: ['schedule', account.id, w, person?.code ?? '', lang], queryFn: () => api.schedule(account.id, { week: w, person: person?.code, lang }), staleTime: 30_000 })
+    () => {
+      for (const w of [prevWeek, nextWeek]) void qc.prefetchQuery({ queryKey: keyFor(w), queryFn: fetchWeek(w), staleTime: 30_000 })
     },
   )
+
+  /** The days of the week around `selected`, as buttons when `live`; the weeks beside it are only pictures. */
+  const dayRow = (selected: string, weekLessons: Lesson[] | undefined, live = false) => {
+    const m = monday(selected)
+    const lessonsOn = new Map<string, Lesson[]>()
+    for (const l of weekLessons ?? []) lessonsOn.set(l.date, [...(lessonsOn.get(l.date) ?? []), l])
+    const shown = live ? days : [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(m, i)).filter((d, i) => i < 5 || lessonsOn.has(d) || d === selected)
+    return (
+      <div className="flex gap-1 pt-1 pb-2">
+        {shown.map((d) => {
+          const ls = lessonsOn.get(d) ?? []
+          const cancelled = ls.some((l) => l.status === 'cancelled')
+          const changed = ls.some((l) => l.status === 'changed' || isDetention(l))
+          const isSelected = d === selected
+          const Day = live ? 'button' : 'div'
+          return (
+            <Day
+              key={d}
+              {...(live && { type: 'button' as const, onClick: () => setDay(d), 'aria-current': isSelected ? ('date' as const) : undefined, 'data-day': d })}
+              className={cn(
+                'relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                isSelected ? 'bg-primary font-semibold text-primary-foreground' : 'hover:bg-muted',
+                d === todayStr && !isSelected && 'ring-1 ring-honeydew ring-inset',
+              )}
+            >
+              <span className={cn('text-xs', !isSelected && 'text-muted-foreground')}>{formatDay(d, locale, { weekday: 'short' })}</span>
+              <span className="text-base leading-tight tabular-nums">{formatDay(d, locale, { day: 'numeric' })}</span>
+              {(cancelled || changed) && (
+                <span className="absolute top-1.5 right-1.5 flex gap-0.5">
+                  {changed && <span className="size-2 rounded-full bg-cantaloupe ring-2 ring-background" />}
+                  {cancelled && <span className="size-2 rounded-full bg-watermelon ring-2 ring-background" />}
+                  {live && <span className="sr-only">{plural('changesDay', ls.filter((l) => l.status !== 'scheduled').length)}</span>}
+                </span>
+              )}
+            </Day>
+          )
+        })}
+      </div>
+    )
+  }
 
   const isNow = (l: Lesson) => new Date(l.start).getTime() <= now && now < new Date(l.end).getTime()
   const shortDays = useMemo(() => query.data?.data.shortDays ?? [], [query.data])
@@ -512,45 +558,18 @@ export function Schedule() {
               </Button>
             )}
           </div>
-          {/* Clipped sideways only, so the row can slide out while swiping without widening the page. */}
+          {/* The row of days with the weeks before and after it on either side, clipped sideways so only
+              this week shows and the page never gets wider. A swipe moves all three. */}
           <div className="-mx-3 overflow-x-clip px-3 md:hidden">
-            <nav
-              ref={weekRef}
-              {...weekSwipe}
-              aria-label={t('week', { n: weekNumber(day) })}
-              className="-mx-1 flex touch-pan-y gap-1 pt-1 pb-2 select-none"
-            >
-              {days.map((d) => {
-                const ls = byDay.get(d) ?? []
-                const cancelled = ls.some((l) => l.status === 'cancelled')
-                const changed = ls.some((l) => l.status === 'changed' || isDetention(l))
-                const selected = d === day
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => setDay(d)}
-                    aria-current={selected ? 'date' : undefined}
-                    data-day={d}
-                    className={cn(
-                      'relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-                      selected ? 'bg-primary font-semibold text-primary-foreground' : 'hover:bg-muted',
-                      d === todayStr && !selected && 'ring-1 ring-honeydew ring-inset',
-                    )}
-                  >
-                    <span className={cn('text-xs', !selected && 'text-muted-foreground')}>{formatDay(d, locale, { weekday: 'short' })}</span>
-                    <span className="text-base leading-tight tabular-nums">{formatDay(d, locale, { day: 'numeric' })}</span>
-                    {(cancelled || changed) && (
-                      <span className="absolute top-1.5 right-1.5 flex gap-0.5">
-                        {changed && <span className="size-2 rounded-full bg-cantaloupe ring-2 ring-background" />}
-                        {cancelled && <span className="size-2 rounded-full bg-watermelon ring-2 ring-background" />}
-                        <span className="sr-only">{plural('changesDay', ls.filter((l) => l.status !== 'scheduled').length)}</span>
-                      </span>
-                    )}
-                  </button>
-                )
-              })}
-            </nav>
+            <div ref={weekRef} {...weekSwipe} className="relative -mx-1 touch-pan-y select-none">
+              <div data-week-pane="-1" aria-hidden="true" className="absolute inset-y-0 right-[calc(100%+0.75rem)] w-full">
+                {dayRow(addDays(day, -7), prevQuery.data?.data.lessons)}
+              </div>
+              <nav aria-label={t('week', { n: weekNumber(day) })}>{dayRow(day, lessons, true)}</nav>
+              <div data-week-pane="1" aria-hidden="true" className="absolute inset-y-0 left-[calc(100%+0.75rem)] w-full">
+                {dayRow(addDays(day, 7), nextQuery.data?.data.lessons)}
+              </div>
+            </div>
           </div>
           {/* Desktop day headers live in the sticky header, so the days stay visible while scrolling the week. */}
           <div aria-hidden="true" className="hidden gap-3 pt-1 pb-2 md:grid md:grid-flow-col md:auto-cols-fr">
