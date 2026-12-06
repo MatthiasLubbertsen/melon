@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { api, type Detention } from '@/lib/api'
+import { api, type Detention, type DetentionInput } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { coveredPeriods, detentionSlots } from '@/lib/layoutWeek'
 import { cn } from '@/lib/utils'
@@ -36,6 +36,7 @@ export function DetentionDialog({
   picked,
   onPick,
   editing,
+  prefill = null,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -54,6 +55,8 @@ export function DetentionDialog({
   onPick: () => void
   /** The detention being changed, or null when adding a new one. */
   editing: Detention | null
+  /** What a new detention starts with, such as the lesson it was added from. Ignored while editing. */
+  prefill?: DetentionInput | null
 }) {
   const { t } = useI18n()
   const qc = useQueryClient()
@@ -70,15 +73,16 @@ export function DetentionDialog({
 
   // Start fresh on the day being looked at for every new detention, or from the one being changed.
   useEffect(() => {
-    setDate(editing?.date ?? day)
-    setRange(editing?.period ?? null)
-    setStart(editing?.start ?? '')
-    setEnd(editing?.end ?? '')
-    setSubject(editing?.subject ?? '')
-    setNote(editing?.title ?? '')
-    setLocation(editing?.location ?? '')
+    const from = editing ?? prefill
+    setDate(from?.date ?? day)
+    setRange(from?.period ?? null)
+    setStart(from?.start ?? '')
+    setEnd(from?.end ?? '')
+    setSubject(from?.subject ?? '')
+    setNote(from?.title ?? '')
+    setLocation(from?.location ?? '')
     // Appointments made before labels existed were all detention.
-    setLabel(editing ? editing.label || t('detention') : t('detention'))
+    setLabel(from?.label || t('detention'))
     // Not on day: the day changes while picking on the schedule, and that must not empty the form.
   }, [session]) // eslint-disable-line react-hooks/exhaustive-deps
 

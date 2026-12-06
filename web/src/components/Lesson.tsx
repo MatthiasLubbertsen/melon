@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Ban, ChevronDown, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
+import { ArrowRightLeft, Ban, CalendarPlus, ChevronDown, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -377,6 +377,7 @@ export function LessonDrawer({
   own,
   homework = true,
   onEditDetention,
+  onAddToLesson,
 }: {
   lesson: Lesson | null
   accountId: string
@@ -387,6 +388,8 @@ export function LessonDrawer({
   homework?: boolean
   /** Opens the detention form to change this detention. */
   onEditDetention?: (lesson: Lesson) => void
+  /** Opens the add form (the same one as the + in the header), filled in from this lesson. */
+  onAddToLesson?: (lesson: Lesson) => void
 }) {
   const { t, locale } = useI18n()
   const qc = useQueryClient()
@@ -469,6 +472,12 @@ export function LessonDrawer({
             )}
             {own && l.type !== 'detention' && l.subjects.length > 0 && <WeekPlan key={`plan-${l.id}`} lesson={l} accountId={accountId} />}
             {own && homework && l.type !== 'detention' && <LessonHomework key={l.id} lesson={l} accountId={accountId} />}
+            {own && onAddToLesson && l.type !== 'detention' && (
+              <Button variant="outline" className={cn('h-11 w-full', homework ? 'mt-3' : 'mt-4')} onClick={() => onAddToLesson(l)}>
+                <CalendarPlus />
+                {t('addToLesson')}
+              </Button>
+            )}
             {l.type !== 'detention' && l.subjects.length + l.teachers.length + (teacherView ? l.groupCodes.length : 0) > 0 && (
               <div className="mt-4 grid gap-4 border-t pt-4">
                 {l.subjects.map((s) => (

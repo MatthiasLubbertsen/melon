@@ -535,6 +535,41 @@ async function main() {
     await context.close()
   }
 
+  // Adding to a lesson from its sheet: the same form as the + in the header, already filled in from the lesson.
+  for (const [theme, viewport] of [['light', phone], ['dark', desktop]]) {
+    console.log(`add to lesson, ${theme}`)
+    const { context, page, shot } = await session({ viewport, theme })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    const card = page.locator('[data-status="scheduled"]:visible').first()
+    await card.waitFor()
+    const lessonId = await card.getAttribute('data-lesson')
+    await card.click()
+    const add = page.getByRole('button', { name: 'Toevoegen aan dit uur' })
+    await add.waitFor()
+    await add.scrollIntoViewIfNeeded()
+    await shot(`26-add-to-lesson-button-${theme}`)
+    await add.click()
+    const dialog = page.getByRole('dialog', { name: 'Afspraak toevoegen' })
+    await dialog.waitFor()
+    if (!(await dialog.locator('#detention-start').inputValue())) problems.push('adding to a lesson did not fill in its start time')
+    if (!/uur, kies opnieuw/.test(await dialog.getByRole('button', { name: /uur, kies opnieuw/ }).innerText())) problems.push('adding to a lesson did not pick its period')
+    if ((await dialog.getByRole('radio', { checked: true }).innerText()).trim() === 'Geen vak') problems.push('adding to a lesson did not pick its subject')
+    await dialog.getByRole('button', { name: 'SO', exact: true }).click()
+    await dialog.locator('#detention-date').focus()
+    await shot(`26-add-to-lesson-form-${theme}`)
+    await dialog.getByRole('button', { name: 'Toevoegen' }).click()
+    await dialog.waitFor({ state: 'detached' })
+    // It shares the lesson's card, like one added with the + in the header.
+    const shared = page.locator(`[data-lesson="${lessonId}"]:visible`).locator('xpath=..').locator('[data-status="detention"]')
+    await shared.first().waitFor().catch(() => problems.push('an appointment added to a lesson is not on that lesson'))
+    await page.waitForFunction(() => !document.querySelector('[data-sonner-toast]'))
+    await page.locator(`[data-lesson="${lessonId}"]:visible`).first().scrollIntoViewIfNeeded()
+    if (!(await shared.first().innerText().catch(() => '')).includes('SO')) problems.push('the label of an appointment added to a lesson is not on its card')
+    await shot(`26-add-to-lesson-schedule-${theme}`)
+    await context.close()
+  }
+
   console.log('desktop')
   const { context, page, shot } = await session({ viewport: desktop, theme: 'light' })
   await page.goto(BASE)
