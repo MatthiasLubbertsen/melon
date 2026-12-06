@@ -277,7 +277,7 @@ export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Less
       data-so={so ? '' : undefined}
       data-status={lesson.type === 'detention' ? 'detention' : lesson.status}
       className={cn(
-        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-3.5',
+        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-[17.5px]',
         cancelled && 'border-watermelon/50',
         changed && 'border-cantaloupe/60',
         isNow && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
@@ -286,7 +286,7 @@ export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Less
       {/* The coloured edge makes changes visible while scrolling. */}
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', cancelled ? 'bg-watermelon' : changed ? 'bg-cantaloupe' : isNow ? 'bg-honeydew' : 'bg-transparent')} />
       <TimeColumn lesson={lesson} to={last} />
-      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-[5px]">
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
         <TitleLine lesson={lesson} so={so} />
         <MetaLine lesson={lesson} />
       </span>
@@ -345,7 +345,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
       aria-haspopup="dialog"
       data-lessons={lessons.map((l) => l.id).join(' ')}
       className={cn(
-        'relative flex min-h-[4.625rem] w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:py-2',
+        'relative flex min-h-[4.625rem] w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:py-2 md:pl-[17.5px]',
         changed && 'border-cantaloupe/60',
         lessons.some(isNow) && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
       )}
@@ -364,7 +364,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
           {formatTime(new Date(end).toISOString(), locale)}
         </span>
       </span>
-      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-[5px]">
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
         <span className="truncate text-base leading-snug font-medium">{t('multiLessons', { n: lessons.length })}</span>
         <span className="block min-h-5 truncate text-sm leading-5 text-muted-foreground">{names}</span>
       </span>
@@ -381,7 +381,7 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
   const usual = useContext(UsualTimes)
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const half = 'relative grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:px-2.5 md:py-1.5'
+  const half = 'relative grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:py-1.5 md:pr-2.5 md:pl-[17.5px]'
   return (
     <div
       className={cn(
