@@ -130,7 +130,6 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
   const { t, lang } = useI18n()
   const cancelled = lesson.status === 'cancelled'
   const shown = lessonTitle(lesson, t)
-  const long = shown.split(/\s+/).some((w) => w.length >= LONG_WORD)
   // A very long name ("Culturele en kunstzinnige vorming") is set smaller and may take a third line on the week grid, where the card has the room.
   const veryLong = shown.length >= 24
   const icon = 'mt-[0.2em] size-[1em] shrink-0'
@@ -149,7 +148,7 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
         {words.length > 0 && <span className="mt-[0.2rem] text-xs leading-snug font-semibold tracking-wide text-honeydew-ink uppercase">{words.join(' · ')}</span>}
         {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
       </span>
-      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] md:whitespace-normal', veryLong ? 'md:line-clamp-3 md:text-[0.75rem]' : 'md:line-clamp-2', long && !veryLong && 'md:text-[0.85rem]', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
+      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] md:whitespace-normal', veryLong ? 'md:line-clamp-3' : 'md:line-clamp-2', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
     </span>
   )
 }
