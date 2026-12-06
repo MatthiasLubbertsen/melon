@@ -53,6 +53,17 @@ function seconds(): number {
 }
 
 /** Where the visit came from: a ?ref= or ?utm_source= in the address (a poster, a newsletter), else the referring site. */
+/** Opened as an installed web app (a PWA on the home screen or desktop) and not in a browser tab. */
+function installed(): boolean {
+  try {
+    if (['standalone', 'fullscreen', 'minimal-ui', 'window-controls-overlay'].some((m) => matchMedia(`(display-mode: ${m})`).matches)) return true
+    // iOS Safari's home screen apps, and Android's trusted web activities.
+    return (navigator as Navigator & { standalone?: boolean }).standalone === true || document.referrer.startsWith('android-app://')
+  } catch {
+    return false
+  }
+}
+
 function referrer(): string {
   const q = new URLSearchParams(location.search)
   return q.get('ref') || q.get('utm_source') || document.referrer || ''
@@ -93,7 +104,7 @@ function view(p: Page, fresh = false) {
   v.last = now
   save()
   page = p
-  send({ type: 'view', visit: v.id, page: p, secs: seconds(), ...(first ? { new: true, ref: referrer(), touch: navigator.maxTouchPoints > 1 } : {}) })
+  send({ type: 'view', visit: v.id, page: p, secs: seconds(), ...(first ? { new: true, ref: referrer(), touch: navigator.maxTouchPoints > 1, app: installed() } : {}) })
 }
 
 /** A screen came into view. */

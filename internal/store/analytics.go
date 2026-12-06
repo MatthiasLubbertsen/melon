@@ -49,6 +49,8 @@ type WebVisit struct {
 	Device   string
 	Browser  string
 	OS       string
+	// Display is "app" for an installed web app (a PWA) and "browser" for a tab.
+	Display string
 }
 
 func (s *Store) AddViews(ctx context.Context, hour int64, page string, n int64) error {
@@ -65,10 +67,10 @@ func (s *Store) AddEvents(ctx context.Context, day, name, detail string, n int64
 
 // StartVisit records a visit, or adds to it when a flush already made it.
 func (s *Store) StartVisit(ctx context.Context, v WebVisit, pages, secs int, last int64) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO web_visits (id, started, last, secs, pages, entry, referrer, device, browser, os)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO web_visits (id, started, last, secs, pages, entry, referrer, device, browser, os, display)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET pages = pages + excluded.pages, secs = MAX(secs, excluded.secs), last = MAX(last, excluded.last)`,
-		v.ID, v.Started, last, secs, pages, v.Entry, v.Referrer, v.Device, v.Browser, v.OS)
+		v.ID, v.Started, last, secs, pages, v.Entry, v.Referrer, v.Device, v.Browser, v.OS, v.Display)
 	return err
 }
 
@@ -140,10 +142,10 @@ type Count struct {
 }
 
 // VisitsBy counts visits since the given time per value of one of their
-// columns, biggest first: referrer, device, browser or os.
+// columns, biggest first: referrer, device, browser, os or display.
 func (s *Store) VisitsBy(ctx context.Context, column string, since int64) ([]Count, error) {
 	switch column {
-	case "referrer", "device", "browser", "os", "entry":
+	case "referrer", "device", "browser", "os", "display", "entry":
 	default:
 		return nil, fmt.Errorf("cannot group visits by %q", column)
 	}

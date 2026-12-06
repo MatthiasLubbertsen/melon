@@ -33,6 +33,7 @@ func (s *Server) handleTrack(w http.ResponseWriter, r *http.Request) {
 		New    bool   `json:"new"`
 		Ref    string `json:"ref"`
 		Touch  bool   `json:"touch"`
+		App    bool   `json:"app"` // opened as an installed web app
 		Event  string `json:"event"`
 		Detail string `json:"detail"`
 	}
@@ -80,10 +81,14 @@ func (s *Server) handleTrack(w http.ResponseWriter, r *http.Request) {
 		var start *store.WebVisit
 		if body.New {
 			a := analytics.ParseAgent(ua, body.Touch)
+			display := "browser"
+			if body.App {
+				display = "app"
+			}
 			start = &store.WebVisit{
 				ID: body.Visit, Started: now.Unix(), Entry: body.Page,
 				Referrer: analytics.Referrer(body.Ref, r.Host),
-				Device:   a.Device, Browser: a.Browser, OS: a.OS,
+				Device:   a.Device, Browser: a.Browser, OS: a.OS, Display: display,
 			}
 		}
 		s.Core.Analytics.View(now, body.Visit, body.Page, body.Secs, start)

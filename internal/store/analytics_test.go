@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -86,5 +88,42 @@ func TestEnsureSchoolPlacesOnlyFillsAnEmptyMap(t *testing.T) {
 	got, err := s.SchoolPlaces(ctx)
 	if err != nil || len(got["demo"]) != 0 || len(got["jfc"]) != 1 {
 		t.Fatalf("places: %v %v", got, err)
+	}
+}
+
+// A server that already counted visits before it knew how they were opened
+// gets the column, and the old visits stay as "unknown".
+func TestVisitsGainTheDisplayColumn(t *testing.T) {
+	dir := t.TempDir()
+	old, err := sql.Open("sqlite", "file:"+filepath.Join(dir, "melon.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE web_visits (id TEXT PRIMARY KEY, started INTEGER NOT NULL, last INTEGER NOT NULL,
+		secs INTEGER NOT NULL DEFAULT 0, pages INTEGER NOT NULL DEFAULT 0, entry TEXT NOT NULL DEFAULT '', referrer TEXT NOT NULL DEFAULT '',
+		device TEXT NOT NULL DEFAULT '', browser TEXT NOT NULL DEFAULT '', os TEXT NOT NULL DEFAULT '');
+		INSERT INTO web_visits (id, started, last) VALUES ('old-visit-0001', 100, 100)`); err != nil {
+		t.Fatal(err)
+	}
+	old.Close()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	ctx := context.Background()
+	if err := s.StartVisit(ctx, WebVisit{ID: "new-visit-0001", Started: 200, Entry: "schedule", Display: "app"}, 1, 5, 205); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.VisitsBy(ctx, "display", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int64{}
+	for _, c := range got {
+		counts[c.Key] = c.N
+	}
+	if counts["app"] != 1 || counts[""] != 1 {
+		t.Fatalf("by display: %v", got)
 	}
 }

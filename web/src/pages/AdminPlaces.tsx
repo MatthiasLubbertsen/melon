@@ -7,7 +7,7 @@ import { Collapse } from '@/components/Collapse'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useCount, useFormat } from '@/lib/adminFormat'
+import { useCount } from '@/lib/adminFormat'
 import { api, type AdminAnalytics, type SchoolPlace } from '@/lib/api'
 import { useI18n } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -21,7 +21,6 @@ const METRICS: Metric[] = ['active', 'profiles']
 /** Where Melon is used: the profiles of each school, drawn where the school is. */
 export function PlacesSection({ data }: { data: AdminAnalytics }) {
   const { t } = useI18n()
-  const f = useFormat()
   const count = useCount()
   const [metric, setMetric] = useState<Metric>('active')
   const [editing, setEditing] = useState<string | null>(null)
@@ -64,11 +63,11 @@ export function PlacesSection({ data }: { data: AdminAnalytics }) {
       ) : (
         <p className="text-sm text-muted-foreground">{t('placesNone')}</p>
       )}
-      {points.length > 0 && shownProfiles > placedProfiles && <p className="text-xs text-muted-foreground">{t('placesMissing', { n: f.n(shownProfiles - placedProfiles) })}</p>}
+      {points.length > 0 && shownProfiles > placedProfiles && <p className="text-xs text-muted-foreground">{count('placesMissing', shownProfiles - placedProfiles)}</p>}
       {unplaced.length > 0 && <SchoolList schools={unplaced} editing={editing} setEditing={setEditing} />}
-      {unplaced.length > 0 && <p className="text-xs text-muted-foreground">{t('placesUnplaced', { n: f.n(unplaced.length) })}</p>}
+      {unplaced.length > 0 && <p className="text-xs text-muted-foreground">{count('placesUnplaced', unplaced.length)}</p>}
       {placed.length > 0 && (
-        <Collapse icon={<MapPin className="size-4 shrink-0 text-honeydew-ink" />} title={t('placesPlacedList', { n: f.n(placed.length) })}>
+        <Collapse icon={<MapPin className="size-4 shrink-0 text-honeydew-ink" />} title={count('placesPlacedList', placed.length)}>
           <div className="px-3 pt-1 pb-2">
             <SchoolList schools={placed} editing={editing} setEditing={setEditing} />
           </div>

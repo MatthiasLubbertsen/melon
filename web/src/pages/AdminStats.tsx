@@ -200,7 +200,7 @@ function Visitors({ data }: { data: AdminAnalytics }) {
   const rows = useLabelled()
   return (
     <Section title={t('statsDevicesTitle')} text={t('statsDevicesText')}>
-      <div className="grid gap-5 md:grid-cols-3">
+      <div className="grid gap-5 md:grid-cols-2">
         <div className="grid content-start gap-2">
           <h3 className="text-sm font-medium">{t('statsDevices')}</h3>
           <BarList compact rows={rows(data.devices, (k) => t(`device_${k}` as Key))} />
@@ -212,6 +212,10 @@ function Visitors({ data }: { data: AdminAnalytics }) {
         <div className="grid content-start gap-2">
           <h3 className="text-sm font-medium">{t('statsSystems')}</h3>
           <BarList compact rows={rows(data.systems)} />
+        </div>
+        <div className="grid content-start gap-2">
+          <h3 className="text-sm font-medium">{t('statsDisplay')}</h3>
+          <BarList compact rows={data.displays.map((d) => ({ key: d.key || '-', n: d.n, label: d.key === '' ? t('statsUnknown') : d.key === '~' ? t('statsOther') : t(`display_${d.key}` as Key) }))} />
         </div>
       </div>
     </Section>
