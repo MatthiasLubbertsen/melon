@@ -132,7 +132,7 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
   const { t, lang } = useI18n()
   const cancelled = lesson.status === 'cancelled'
   const shown = lessonTitle(lesson, t)
-  // A very long name ("Culturele en kunstzinnige vorming") is set smaller and may take a third line on the week grid, where the card has the room.
+  // A very long name may take a third line on the week grid, where the card has the room.
   const veryLong = shown.length >= 24
   const icon = 'mt-[0.2em] size-[1em] shrink-0'
   const quiz = isSO(lesson) ? lesson : so?.[0]
