@@ -354,6 +354,17 @@ export function Schedule() {
     lo = Math.floor(lo / UNIT) * UNIT
     return { lo, rows: Math.max(50, Math.ceil((hi - lo) / UNIT)) }
   }, [layout, slots, picking])
+  // The usual period times, once, in a column on the left: they are the same every day.
+  const rail = useMemo(() => {
+    const used = new Set<number>()
+    for (const dl of layout.days.values())
+      for (const c of dl.cells) {
+        if (c.kind === 'free') used.add(c.period)
+        else for (let p = c.from; p <= c.to; p++) used.add(p)
+      }
+    if (picking) for (const p of slots.keys()) if (p >= layout.first) used.add(p)
+    return [...used].filter((p) => slots.has(p)).sort((a, b) => a - b)
+  }, [layout, slots, picking])
   /** The grid line (below the day headers) a time starts on. */
   const lineAt = (m: number) => Math.round((m - grid.lo) / UNIT) + 1
   const spanBetween = (a: number, b: number) => Math.max(1, lineAt(b) - lineAt(a))
@@ -579,7 +590,8 @@ export function Schedule() {
             </div>
           </div>
           {/* Desktop day headers live in the sticky header, so the days stay visible while scrolling the week. */}
-          <div aria-hidden="true" className="hidden gap-3 pt-1 pb-2 md:grid md:grid-flow-col md:auto-cols-fr">
+          <div aria-hidden="true" style={{ '--cols': days.length } as CSSProperties} className="hidden gap-3 pt-1 pb-2 md:grid md:grid-cols-[3rem_repeat(var(--cols),minmax(0,1fr))]">
+            <div />
             {days.map((d) => (
               <div key={d} className={cn('flex min-w-0 items-baseline gap-1.5 rounded-lg px-2 py-1 text-sm font-medium', d === todayStr && 'bg-primary text-primary-foreground')}>
                 <span className="first-letter:uppercase">{formatDay(d, locale, { weekday: 'short' })}</span>
@@ -679,15 +691,31 @@ export function Schedule() {
           {/* One grid for the week on desktop: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
           <div
             style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.7rem,auto)')].join(' ') } as CSSProperties}
-            className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
+            className={cn('grid gap-4 md:grid-cols-[3rem_repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
           >
+            {/* The period numbers and times, once for the whole week. */}
+            {!loading &&
+              rail.map((p) => {
+                const tm = slots.get(p)!
+                return (
+                  <div key={`rail-${p}`} style={{ '--c': 1, '--r': lineAt(tm.start) + 1, '--s': spanBetween(tm.start, tm.end) } as CSSProperties} className="hidden pt-2.5 pr-1 text-center md:block md:[grid-column:var(--c)] md:[grid-row:var(--r)/span_var(--s)]">
+                    <div className="font-semibold tabular-nums leading-none text-foreground">{t('periodNumber', { n: p })}</div>
+                    <div className="mt-0.5 text-[0.65rem] leading-none text-muted-foreground">{t('hourWord')}</div>
+                    <div className="mt-1.5 text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
+                      {hhmm(tm.start)}
+                      <br />
+                      {hhmm(tm.end)}
+                    </div>
+                  </div>
+                )
+              })}
             {days.map((d, i) => {
               const ls = byDay.get(d) ?? []
               const dl = layout.days.get(d)!
               // Line 1 holds the day headers; period rows start below them.
-              const at = (line: number, span = 1) => ({ '--c': i + 1, '--r': line + 1, '--s': span }) as CSSProperties
+              const at = (line: number, span = 1) => ({ '--c': i + 2, '--r': line + 1, '--s': span }) as CSSProperties
               return (
-                <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold')}>
+                <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold md:[&_.lesson-tc]:flex')}>
                   {loading ? (
                     [0, 1, 2, 3, 4].map((k) => (
                       <div key={k} style={at(k * 10 + 1, 9)} className={place}>
@@ -719,7 +747,7 @@ export function Schedule() {
                             {c.kind === 'free' ? (
                               <div style={on} {...pickable(d, c.period, c.period)} className={cn(place, pickable(d, c.period, c.period).className)}>
                                 <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground">
-                                  <span className="font-medium tabular-nums">{t('period', { n: c.period })}</span>
+                                  <span className="font-medium tabular-nums md:hidden">{t('period', { n: c.period })}</span>
                                   <span>{t('free')}</span>
                                 </div>
                               </div>

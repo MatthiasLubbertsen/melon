@@ -126,7 +126,6 @@ function TitleLine({ lesson, size = 'text-base' }: { lesson: Lesson; size?: stri
     <span className={cn('flex min-w-0 items-start gap-1.5 leading-snug font-medium', size)}>
       {lesson.type === 'detention' && <Hourglass role="img" aria-label={lesson.label || t('detention')} className="mt-[0.2em] size-[1em] shrink-0 text-cantaloupe-ink" />}
       {cancelled && <Ban role="img" aria-label={t('cancelled')} className="mt-[0.2em] size-[1em] shrink-0 text-watermelon-ink" />}
-      {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
       <span className={cn('min-w-0 flex-1 truncate break-words md:line-clamp-2 md:whitespace-normal md:hyphens-auto', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{hyphenate(lessonTitle(lesson, t), lang)}</span>
       {lesson.online && <Video role="img" aria-label={t('online')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
       {hw.length > 0 && (
@@ -183,6 +182,14 @@ function MetaLine({ lesson, size = 'text-sm' }: { lesson: Lesson; size?: string 
   )
 }
 
+/**
+ * On a wide screen the week has one column with every period's number and
+ * times, so a card repeats them only when they differ: a moved time. (A
+ * shorter day turns them back on, see Schedule.) Without a period there is
+ * nothing in that column to read them from.
+ */
+const inRail = (l: Lesson) => !!l.period && !(l.status === 'changed' && l.changes.includes('time'))
+
 /** Period and times on the left of a card; moved times are coloured, like any changed field. */
 function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   const { t, locale } = useI18n()
@@ -191,7 +198,7 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   const range = lesson.period && last.period && last.period.to !== lesson.period.from
   const moved = lesson.status === 'changed' && lesson.changes.includes('time')
   return (
-    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', inRail(lesson) && 'lesson-tc md:hidden', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
       {lesson.period && (
         <span className={cn('leading-none', lesson.status === 'cancelled' && 'text-muted-foreground')} aria-label={t('period', { n: lesson.period.from })}>
           <span className={cn('font-semibold whitespace-nowrap tabular-nums', range ? 'text-base md:text-sm' : 'text-xl')}>{label(lesson.period.from, last.period?.to ?? lesson.period.to)}</span>
@@ -292,7 +299,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
       )}
     >
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
-      <span className="lesson-time flex w-11 shrink-0 flex-col items-center justify-center text-center text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
+      <span className={cn('lesson-time flex w-11 shrink-0 flex-col items-center justify-center text-center text-[0.7rem] leading-tight text-muted-foreground tabular-nums', lessons.every((l) => l.period) && 'lesson-tc md:hidden')}>
         {formatTime(new Date(start).toISOString(), locale)}
         <br />
         {formatTime(new Date(end).toISOString(), locale)}
@@ -322,7 +329,7 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
       )}
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-cantaloupe" />
-      <span className="box-content flex shrink-0 py-2.5 pl-4 md:pl-3.5">
+      <span className={cn('box-content flex shrink-0 py-2.5 pl-4 md:pl-3.5', inRail(lesson) && 'lesson-tc md:hidden')}>
         <TimeColumn lesson={lesson} />
       </span>
       <span className="grid min-w-0 flex-1 auto-rows-fr">
