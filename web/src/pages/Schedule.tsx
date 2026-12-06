@@ -20,6 +20,7 @@ import { api, type Detention, type Lesson, type Person } from '@/lib/api'
 import { addDays, defaultDay, formatDay, formatSaved, formatTime, isoWeek, monday, today, weekNumber, weekStart } from '@/lib/dates'
 import { PinPrompt } from '@/components/PinPrompt'
 import { useNow, usePullToRefresh } from '@/lib/hooks'
+import { useWeekSwipe } from '@/lib/weekSwipe'
 import { useI18n } from '@/lib/i18n'
 import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -202,6 +203,16 @@ export function Schedule() {
     if (dx < 0) setDay(i < days.length - 1 ? days[i + 1] : addDays(mon, 7))
     else setDay(i > 0 ? days[i - 1] : addDays(mon, -3))
   }
+
+  // Swiping the row of days goes to the next or previous week, on the same weekday (like Magister).
+  // The week it heads for starts loading as soon as the finger moves sideways.
+  const { ref: weekRef, ...weekSwipe } = useWeekSwipe<HTMLElement>(
+    (dir) => setDay((d) => addDays(d, 7 * dir)),
+    (dir) => {
+      const w = isoWeek(addDays(day, 7 * dir))
+      void qc.prefetchQuery({ queryKey: ['schedule', account.id, w, person?.code ?? '', lang], queryFn: () => api.schedule(account.id, { week: w, person: person?.code, lang }), staleTime: 30_000 })
+    },
+  )
 
   const isNow = (l: Lesson) => new Date(l.start).getTime() <= now && now < new Date(l.end).getTime()
   const shortDays = useMemo(() => query.data?.data.shortDays ?? [], [query.data])
@@ -474,38 +485,46 @@ export function Schedule() {
               </Button>
             )}
           </div>
-          <nav aria-label={t('week', { n: weekNumber(day) })} className="-mx-1 flex gap-1 pt-1 pb-2 md:hidden">
-            {days.map((d) => {
-              const ls = byDay.get(d) ?? []
-              const cancelled = ls.some((l) => l.status === 'cancelled')
-              const changed = ls.some((l) => l.status === 'changed' || isDetention(l))
-              const selected = d === day
-              return (
-                <button
-                  key={d}
-                  type="button"
-                  onClick={() => setDay(d)}
-                  aria-current={selected ? 'date' : undefined}
-                  data-day={d}
-                  className={cn(
-                    'relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-                    selected ? 'bg-primary font-semibold text-primary-foreground' : 'hover:bg-muted',
-                    d === todayStr && !selected && 'ring-1 ring-honeydew ring-inset',
-                  )}
-                >
-                  <span className={cn('text-xs', !selected && 'text-muted-foreground')}>{formatDay(d, locale, { weekday: 'short' })}</span>
-                  <span className="text-base leading-tight tabular-nums">{formatDay(d, locale, { day: 'numeric' })}</span>
-                  {(cancelled || changed) && (
-                    <span className="absolute top-1.5 right-1.5 flex gap-0.5">
-                      {changed && <span className="size-2 rounded-full bg-cantaloupe ring-2 ring-background" />}
-                      {cancelled && <span className="size-2 rounded-full bg-watermelon ring-2 ring-background" />}
-                      <span className="sr-only">{plural('changesDay', ls.filter((l) => l.status !== 'scheduled').length)}</span>
-                    </span>
-                  )}
-                </button>
-              )
-            })}
-          </nav>
+          {/* Clipped sideways only, so the row can slide out while swiping without widening the page. */}
+          <div className="-mx-3 overflow-x-clip px-3 md:hidden">
+            <nav
+              ref={weekRef}
+              {...weekSwipe}
+              aria-label={t('week', { n: weekNumber(day) })}
+              className="-mx-1 flex touch-pan-y gap-1 pt-1 pb-2 select-none"
+            >
+              {days.map((d) => {
+                const ls = byDay.get(d) ?? []
+                const cancelled = ls.some((l) => l.status === 'cancelled')
+                const changed = ls.some((l) => l.status === 'changed' || isDetention(l))
+                const selected = d === day
+                return (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setDay(d)}
+                    aria-current={selected ? 'date' : undefined}
+                    data-day={d}
+                    className={cn(
+                      'relative flex h-14 min-w-0 flex-1 flex-col items-center justify-center rounded-xl text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
+                      selected ? 'bg-primary font-semibold text-primary-foreground' : 'hover:bg-muted',
+                      d === todayStr && !selected && 'ring-1 ring-honeydew ring-inset',
+                    )}
+                  >
+                    <span className={cn('text-xs', !selected && 'text-muted-foreground')}>{formatDay(d, locale, { weekday: 'short' })}</span>
+                    <span className="text-base leading-tight tabular-nums">{formatDay(d, locale, { day: 'numeric' })}</span>
+                    {(cancelled || changed) && (
+                      <span className="absolute top-1.5 right-1.5 flex gap-0.5">
+                        {changed && <span className="size-2 rounded-full bg-cantaloupe ring-2 ring-background" />}
+                        {cancelled && <span className="size-2 rounded-full bg-watermelon ring-2 ring-background" />}
+                        <span className="sr-only">{plural('changesDay', ls.filter((l) => l.status !== 'scheduled').length)}</span>
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+            </nav>
+          </div>
           {/* Desktop day headers live in the sticky header, so the days stay visible while scrolling the week. */}
           <div aria-hidden="true" className="hidden gap-3 pt-1 pb-2 md:grid md:grid-flow-col md:auto-cols-fr">
             {days.map((d) => (

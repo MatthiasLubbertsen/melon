@@ -1,4 +1,4 @@
-import { ArrowUpToLine, CalendarClock, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, MoveHorizontal, NotebookPen, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,13 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'swipe-week-strip',
+    date: '2026-12-06',
+    icon: MoveHorizontal,
+    nl: 'Veeg over de rij met dagen om naar de volgende of vorige week te gaan.',
+    en: 'Swipe the row of days to go to the next or previous week.',
+  },
   {
     id: 'feedback-read-edit',
     date: '2026-12-06',
