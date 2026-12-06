@@ -678,7 +678,7 @@ export function Schedule() {
 
           {/* One grid for the week on desktop: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
           <div
-            style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.7rem,auto)')].join(' ') } as CSSProperties}
+            style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.75rem,auto)')].join(' ') } as CSSProperties}
             className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
           >
             {days.map((d, i) => {
