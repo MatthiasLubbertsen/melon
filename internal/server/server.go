@@ -467,6 +467,9 @@ func (s *Server) staticHandler() http.Handler {
 				if st != nil && !st.IsDir() {
 					if strings.HasPrefix(path, "assets/") {
 						w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+					} else if path == "sw.js" {
+						// A deploy must reach the service worker at once, or nothing else does.
+						w.Header().Set("Cache-Control", "no-cache")
 					}
 					files.ServeHTTP(w, r)
 					return

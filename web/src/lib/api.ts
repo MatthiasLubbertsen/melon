@@ -1,5 +1,6 @@
 // Thin client for Melon's own API. The web app uses the same public REST API
 // as everyone else (with its session cookie), plus /api/app for management.
+import { reasonFor, setUnreachable } from './offline'
 
 export type Account = {
   id: string
@@ -113,6 +114,8 @@ export type Session = {
   impersonating: boolean
   /** The last release note this profile was shown: null if it never recorded one, '' if it has nothing to catch up on. */
   releasesSeen: string | null
+  /** Client side only: set when this is the copy saved on this device because Melon could not be reached (ms it was saved). */
+  cachedAt?: number
 }
 
 // ---- admin ----
@@ -264,7 +267,12 @@ export type LogEntry = {
   /** The profile or feedback no longer exists. */
   targetGone: boolean
 }
-export type Meta = { fetchedAt?: string; stale?: boolean }
+export type Meta = {
+  fetchedAt?: string
+  stale?: boolean
+  /** Set when the service worker answered with its last saved copy because the server was unreachable: when it saved it (ms). */
+  cachedAt?: number
+}
 
 export class ApiError extends Error {
   code: string
@@ -286,14 +294,21 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
+    setUnreachable('internet')
     throw new ApiError(0, 'offline', 'offline')
   }
-  if (res.status === 204) return { data: undefined as T, meta: {} }
+  if (res.status === 204) {
+    setUnreachable(null)
+    return { data: undefined as T, meta: {} }
+  }
   const json = await res.json().catch(() => null)
+  const cachedAt = Number(res.headers.get('X-Melon-Cached-At'))
+  const outage = res.headers.get('X-Melon-Outage')
+  setUnreachable(outage || cachedAt > 0 ? reasonFor(outage) : null)
   if (!res.ok || !json) {
     throw new ApiError(res.status, json?.error?.code ?? 'internal_error', json?.error?.message ?? res.statusText)
   }
-  return { data: json.data as T, meta: json.meta ?? {} }
+  return { data: json.data as T, meta: { ...json.meta, ...(cachedAt > 0 && { cachedAt }) } }
 }
 
 const data = <T,>(p: Promise<{ data: T }>) => p.then((r) => r.data)
@@ -305,7 +320,7 @@ const qs = (params: Record<string, string | boolean | undefined>) => {
 }
 
 export const api = {
-  session: () => data(request<Session>('GET', '/api/app/session')),
+  session: () => request<Session>('GET', '/api/app/session').then((r) => (r.meta.cachedAt ? { ...r.data, cachedAt: r.meta.cachedAt } : r.data)),
   forget: () => data(request<void>('DELETE', '/api/app/session')),
   signIn: (userId: string, pin: string) => data(request<Session>('POST', '/api/app/login', { userId, pin })),
   signOut: () => data(request<void>('POST', '/api/app/logout', {})),

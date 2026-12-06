@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AccountMenu } from '@/components/AccountMenu'
 import { Banner } from '@/components/bits'
+import { savedWeeks, useUnreachable } from '@/lib/offline'
 import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
@@ -16,7 +17,7 @@ import { Logo } from '@/components/Logo'
 import { PeopleSearch } from '@/components/PeopleSearch'
 import { ScheduleSearch, type SearchAction } from '@/components/ScheduleSearch'
 import { api, type Detention, type Lesson, type Person } from '@/lib/api'
-import { addDays, defaultDay, formatDay, formatTime, isoWeek, monday, today, weekNumber } from '@/lib/dates'
+import { addDays, defaultDay, formatDay, formatSaved, formatTime, isoWeek, monday, today, weekNumber, weekStart } from '@/lib/dates'
 import { PinPrompt } from '@/components/PinPrompt'
 import { useNow, usePullToRefresh } from '@/lib/hooks'
 import { useI18n } from '@/lib/i18n'
@@ -159,7 +160,17 @@ export function Schedule() {
   const dayChanges = dayLessons.filter((l) => l.status !== 'scheduled')
   const fetchedAt = query.data?.meta.fetchedAt
   const stale = query.data?.meta.stale
+  // The server is down and this is the copy saved on this device.
+  const savedAt = query.data?.meta.cachedAt
+  const net = useUnreachable() === 'internet'
   const expired = (query.error as { code?: string } | null)?.code === 'account_link_expired'
+  // Melon cannot be reached and this week was never saved: point to one that was.
+  const offlineMiss = (query.error as { code?: string } | null)?.code === 'offline'
+  const [otherWeek, setOtherWeek] = useState<string>()
+  useEffect(() => {
+    if (!offlineMiss || person) return setOtherWeek(undefined)
+    void savedWeeks(account.id, lang).then((weeks) => setOtherWeek(weeks.find((w) => w !== week)))
+  }, [offlineMiss, person, account.id, lang, week])
 
   const age = fetchedAt ? Math.max(0, Math.round((now - new Date(fetchedAt).getTime()) / 1000)) : null
   const ago = age === null ? '' : age < 10 ? t('justNow') : age < 60 ? t('secondsAgo', { n: Math.floor(age / 10) * 10 }) : age < 3600 ? t('minutesAgo', { n: Math.floor(age / 60) }) : t('atTime', { time: formatTime(fetchedAt!, locale) })
@@ -428,7 +439,7 @@ export function Schedule() {
               <AccountMenu />
             </div>
             <button type="button" onClick={refresh} disabled={busy} className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-2 text-xs text-muted-foreground hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none" aria-label={t('refresh')}>
-              <span aria-live="polite" className="max-w-[9rem] truncate sm:max-w-none">{busy ? t('refreshing') : fetchedAt ? t('updated', { ago }) : ''}</span>
+              <span aria-live="polite" className="max-w-[9rem] truncate sm:max-w-none">{busy ? t('refreshing') : fetchedAt && !savedAt ? t('updated', { ago }) : ''}</span>
               <RefreshCw className={cn('size-3.5', busy && 'animate-spin')} />
             </button>
             <span className="flex-1" />
@@ -532,10 +543,26 @@ export function Schedule() {
               {t('relinkText')}
             </Banner>
           )}
-          {query.isError && !expired && (
+          {query.isError && !expired && offlineMiss && (
+            <Banner
+              tone="cantaloupe"
+              icon={<CloudOff />}
+              title={t(net ? 'offlineTitleNet' : 'offlineTitle')}
+              action={otherWeek && <Button className="h-9" onClick={() => setDay(weekStart(otherWeek))}>{t('offlineGoToWeek', { n: Number(otherWeek.slice(-2)) })}</Button>}
+            >
+              {t(net ? 'offlineNotSavedNet' : 'offlineNotSaved')}
+              {otherWeek && <> {t('offlineSavedWeek', { n: Number(otherWeek.slice(-2)) })}</>}
+            </Banner>
+          )}
+          {query.isError && !expired && !offlineMiss && (
             <Banner tone="watermelon" icon={<CloudOff />} title={error(query.error)} action={<Button variant="destructive" className="h-9" onClick={() => { void reload(); void query.refetch() }}>{t('retry')}</Button>} />
           )}
-          {stale && fetchedAt && (
+          {savedAt && (
+            <Banner tone="cantaloupe" icon={<CloudOff />} title={t(net ? 'offlineTitleNet' : 'offlineTitle')}>
+              {t(net ? 'offlineTextNet' : 'offlineText', { time: formatSaved(savedAt, locale) })}
+            </Banner>
+          )}
+          {stale && fetchedAt && !savedAt && (
             <Banner tone="cantaloupe" icon={<CloudOff />} title={t('staleTitle')}>
               {t('staleText', { time: formatTime(fetchedAt, locale) })}
             </Banner>

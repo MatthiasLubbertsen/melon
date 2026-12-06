@@ -30,6 +30,12 @@ export function isoWeek(day: string): string {
   return `${year}-W${pad(week)}`
 }
 
+/** The Monday of an ISO week: "2026-W50" is "2026-12-07". */
+export function weekStart(week: string): string {
+  const [year, n] = week.split('-W').map(Number)
+  return addDays(monday(`${year}-01-04`), (n - 1) * 7)
+}
+
 export const weekNumber = (day: string) => Number(isoWeek(day).slice(-2))
 
 /** The first school day to show: today, or Monday when it is weekend. */
@@ -40,6 +46,14 @@ export function defaultDay(): string {
 
 export function formatTime(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { timeZone: SCHOOL_TZ, hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso))
+}
+
+/** When something was saved: just the time if that was today, else with the day. */
+export function formatSaved(ms: number, locale: string, now = Date.now()): string {
+  const day = (t: number) => new Intl.DateTimeFormat('sv', { timeZone: SCHOOL_TZ }).format(t)
+  const time = formatTime(new Date(ms).toISOString(), locale)
+  if (day(ms) === day(now)) return time
+  return `${new Intl.DateTimeFormat(locale, { timeZone: SCHOOL_TZ, weekday: 'short', day: 'numeric', month: 'short' }).format(ms)} ${time}`
 }
 
 export function formatDay(day: string, locale: string, opts: Intl.DateTimeFormatOptions): string {
