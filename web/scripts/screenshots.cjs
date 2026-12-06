@@ -613,6 +613,51 @@ async function main() {
   await shot('12-api-docs-light')
   await context.close()
 
+  // On a phone, swiping the row of days goes to another week on the same weekday: left is the
+  // next week, right the previous one. A vertical drag on the row still scrolls the page.
+  {
+    const { context, page, shot } = await session({ viewport: phone, theme: 'light' })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    const strip = page.locator('header nav').filter({ has: page.locator('[data-day]') })
+    const selectedDay = async () => strip.locator('[aria-current="date"]').getAttribute('data-day')
+    const cdp = await context.newCDPSession(page)
+    const drag = async (dx, dy = 0) => {
+      const box = await strip.boundingBox()
+      const x = box.x + box.width / 2
+      const y = box.y + box.height / 2
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
+      for (let i = 1; i <= 10; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }] })
+        await page.waitForTimeout(16)
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    }
+    const plusDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
+    // Tap Wednesday, then swipe left: Wednesday of the next week.
+    const wednesdayButton = strip.locator('[data-day]').nth(2)
+    const wednesday = await wednesdayButton.getAttribute('data-day')
+    await wednesdayButton.click()
+    await strip.locator(`[data-day="${wednesday}"][aria-current="date"]`).waitFor()
+    await drag(-160)
+    await strip.locator(`[data-day="${plusDays(wednesday, 7)}"][aria-current="date"]`).waitFor()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await shot('12-week-swipe-phone-light')
+    // Swipe right twice: the week before the first one, still a Wednesday.
+    await drag(160)
+    await strip.locator(`[data-day="${wednesday}"][aria-current="date"]`).waitFor()
+    await drag(160)
+    await strip.locator(`[data-day="${plusDays(wednesday, -7)}"][aria-current="date"]`).waitFor()
+    // Too short, or mostly up and down: the week stays.
+    const before = await selectedDay()
+    await drag(-20)
+    await drag(-60, 200)
+    await page.waitForTimeout(400)
+    if ((await selectedDay()) !== before) throw new Error('a short or vertical drag on the day row changed the week')
+    await context.close()
+  }
+
   // A teacher's week has busy cards (meetings, room changes); each row only grows to its own tallest card.
   {
     const { context, page, shot } = await session({ viewport: desktop, theme: 'dark' })
