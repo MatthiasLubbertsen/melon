@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, Bug, Lightbulb, Loader2, MessageSquareHeart, MoreHorizontal, Pencil, Send, Trash2 } from 'lucide-react'
+import { ArrowLeft, Bug, Check, CheckCheck, Lightbulb, Loader2, MessageSquareHeart, MoreHorizontal, Pencil, Send, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -139,6 +139,10 @@ export function ThreadView({
     }
   }
   const firstId = thread.messages[0]?.id
+  // Read receipts on what you sent: one tick when it arrived, two highlighted
+  // ones once the other side opened the thread after it.
+  const theirs = side === 'user' ? thread.read.admin : thread.read.user
+  const readTitle = theirs.at ? t('feedbackReadAt', { time: `${new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(theirs.at))} ${formatTime(theirs.at, locale)}` }) : t('feedbackRead')
   return (
     <div className="grid min-w-0 gap-3">
       <ol className="grid gap-1">
@@ -197,6 +201,16 @@ export function ThreadView({
                         {t('feedbackEdited')}
                       </span>
                     )}
+                    {mine &&
+                      (theirs.lastMessage >= m.id ? (
+                        <span role="img" className="ml-1.5 inline-flex align-[-0.2em] text-honeydew-ink" aria-label={readTitle} title={readTitle}>
+                          <CheckCheck className="size-4" strokeWidth={2.75} />
+                        </span>
+                      ) : (
+                        <span role="img" className="ml-1.5 inline-flex align-[-0.2em] opacity-45" aria-label={t('feedbackDelivered')} title={t('feedbackDelivered')}>
+                          <Check className="size-3.5" />
+                        </span>
+                      ))}
                   </p>
                   {(canEdit || canDelete) && (
                     <DropdownMenu>
@@ -337,7 +351,7 @@ export function FeedbackButton() {
   const admin = session.admin
   const mine = useQuery({ queryKey: ['feedback'], queryFn: api.feedback.list, enabled: shown && !admin, refetchInterval: 2 * 60_000, refetchOnWindowFocus: true })
   const adminList = useQuery({ queryKey: ['admin', 'feedback', 'open'], queryFn: () => api.admin.feedback('open'), enabled: shown && admin, refetchInterval: 60_000, refetchOnWindowFocus: true })
-  const thread = useQuery({ queryKey: ['feedback', view.kind === 'thread' ? view.id : ''], queryFn: () => api.feedback.get((view as { id: string }).id), enabled: open && view.kind === 'thread' })
+  const thread = useQuery({ queryKey: ['feedback', view.kind === 'thread' ? view.id : ''], queryFn: () => api.feedback.get((view as { id: string }).id), enabled: open && view.kind === 'thread', refetchInterval: 30_000 })
   const refresh = () => qc.invalidateQueries({ queryKey: ['feedback'] })
 
   const reply = useMutation({

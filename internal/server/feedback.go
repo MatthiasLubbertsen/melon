@@ -428,6 +428,28 @@ func (s *Server) writeThread(w http.ResponseWriter, r *http.Request, id, userID 
 type threadData struct {
 	Thread   feedbackView          `json:"thread"`
 	Messages []feedbackMessageView `json:"messages"`
+	// Read receipts: how far each side has read. A message is read by the
+	// other side when its id is at most their lastMessage.
+	Read struct {
+		User  readReceipt `json:"user"`
+		Admin readReceipt `json:"admin"`
+	} `json:"read"`
+}
+
+type readReceipt struct {
+	// LastMessage is the id of the last message this side has seen.
+	LastMessage int64 `json:"lastMessage"`
+	// At is when this side last opened the thread.
+	At *time.Time `json:"at"`
+}
+
+func toReceipt(last, at int64) readReceipt {
+	r := readReceipt{LastMessage: last}
+	if at != 0 {
+		t := time.Unix(at, 0).UTC()
+		r.At = &t
+	}
+	return r
 }
 
 func (s *Server) threadData(ctx context.Context, f store.Feedback, msgs []store.FeedbackMessage, viewer string, asAdmin bool) threadData {
@@ -438,7 +460,10 @@ func (s *Server) threadData(ctx context.Context, f store.Feedback, msgs []store.
 		v.ProfileName = s.profileName(ctx, f.UserID)
 		v.AccountName = f.AccountName
 	}
-	return threadData{Thread: v, Messages: toMessageViews(msgs, viewer, asAdmin)}
+	out := threadData{Thread: v, Messages: toMessageViews(msgs, viewer, asAdmin)}
+	out.Read.User = toReceipt(f.UserSeen, f.UserReadAt)
+	out.Read.Admin = toReceipt(f.AdminSeen, f.AdminReadAt)
+	return out
 }
 
 // profileName is who is behind a profile: the parent's own name when the

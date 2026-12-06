@@ -250,3 +250,37 @@ func TestFeedbackEditDelete(t *testing.T) {
 		t.Fatalf("thread still there: %d", code)
 	}
 }
+
+// Each side sees how far the other has read: on opening the thread, not on listing.
+func TestFeedbackReadReceipts(t *testing.T) {
+	admin := setupAdmins(t, zermelo.DemoSchool+":bkn")
+	admin.do("POST", "/api/app/demo", "", map[string]any{})
+	user := admin.fresh()
+	user.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
+	_, body := user.do("POST", "/api/app/feedback", "", map[string]any{"kind": "bug", "text": "Hallo"})
+	th := data(t, body)
+	id := th["thread"].(map[string]any)["id"].(string)
+	msg := th["messages"].([]any)[0].(map[string]any)["id"].(float64)
+	receipt := func(th map[string]any, side string) map[string]any {
+		return th["read"].(map[string]any)[side].(map[string]any)
+	}
+	if r := receipt(th, "admin"); r["lastMessage"] != 0.0 || r["at"] != nil {
+		t.Fatalf("admin read before opening: %v", r)
+	}
+	if r := receipt(th, "user"); r["lastMessage"] != msg || r["at"] == nil {
+		t.Fatalf("user has not read their own message: %v", r)
+	}
+	admin.do("GET", "/api/app/admin/feedback", "", nil) // listing is not reading
+	_, body = user.do("GET", "/api/app/feedback/"+id, "", nil)
+	if r := receipt(data(t, body), "admin"); r["lastMessage"] != 0.0 {
+		t.Fatalf("listing counted as reading: %v", r)
+	}
+	_, body = admin.do("GET", "/api/app/admin/feedback/"+id, "", nil)
+	if r := receipt(data(t, body), "admin"); r["lastMessage"] != msg || r["at"] == nil {
+		t.Fatalf("admin's own receipt after opening: %v", r)
+	}
+	_, body = user.do("GET", "/api/app/feedback/"+id, "", nil)
+	if r := receipt(data(t, body), "admin"); r["lastMessage"] != msg || r["at"] == nil {
+		t.Fatalf("user does not see the admin read it: %v", r)
+	}
+}

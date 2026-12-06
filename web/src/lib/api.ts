@@ -234,7 +234,9 @@ export type FeedbackMessage = {
   /** Written by the one asking, who may edit it. */
   mine: boolean
 }
-export type FeedbackThread = { thread: FeedbackSummary; messages: FeedbackMessage[] }
+/** How far one side has read: the last message it saw, and when it last opened the thread. */
+export type ReadReceipt = { lastMessage: number; at: string | null }
+export type FeedbackThread = { thread: FeedbackSummary; messages: FeedbackMessage[]; read: { user: ReadReceipt; admin: ReadReceipt } }
 /** What deleting a message answers: the rest of the thread, or deleted when it was the first message and took the thread with it. */
 export type FeedbackAfterDelete = FeedbackThread | { deleted: true }
 export type AdminAccount = Account & { calendar: boolean; createdAt: string; tokenExpires: string | null }

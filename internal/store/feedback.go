@@ -23,6 +23,10 @@ type Feedback struct {
 	// Unread is true when the other side wrote since this side last looked.
 	Unread   bool
 	Messages int
+	// The last message each side has seen, and when each side last opened
+	// the thread: the read receipts.
+	UserSeen, AdminSeen     int64
+	UserReadAt, AdminReadAt int64
 }
 
 type FeedbackMessage struct {
@@ -58,11 +62,12 @@ CREATE INDEX IF NOT EXISTS feedback_messages_thread ON feedback_messages(feedbac
 const feedbackColumns = `f.id, f.user_id, f.kind, f.status, f.page, f.account_name, f.created_at, f.updated_at,
 	COALESCE((SELECT body FROM feedback_messages WHERE feedback_id = f.id ORDER BY id LIMIT 1), ''),
 	EXISTS (SELECT 1 FROM feedback_messages m WHERE m.feedback_id = f.id AND m.from_admin = ? AND m.id > (CASE WHEN ? THEN f.admin_seen ELSE f.user_seen END)),
-	(SELECT COUNT(*) FROM feedback_messages WHERE feedback_id = f.id)`
+	(SELECT COUNT(*) FROM feedback_messages WHERE feedback_id = f.id),
+	f.user_seen, f.admin_seen, f.user_read_at, f.admin_read_at`
 
 func scanFeedback(row interface{ Scan(...any) error }) (Feedback, error) {
 	var f Feedback
-	err := row.Scan(&f.ID, &f.UserID, &f.Kind, &f.Status, &f.Page, &f.AccountName, &f.CreatedAt, &f.UpdatedAt, &f.Preview, &f.Unread, &f.Messages)
+	err := row.Scan(&f.ID, &f.UserID, &f.Kind, &f.Status, &f.Page, &f.AccountName, &f.CreatedAt, &f.UpdatedAt, &f.Preview, &f.Unread, &f.Messages, &f.UserSeen, &f.AdminSeen, &f.UserReadAt, &f.AdminReadAt)
 	return f, err
 }
 
@@ -82,7 +87,7 @@ func (s *Store) CreateFeedback(ctx context.Context, id, userID, kind, page, acco
 		return err
 	}
 	msg, _ := res.LastInsertId()
-	if _, err := tx.ExecContext(ctx, `UPDATE feedback SET user_seen = ? WHERE id = ?`, msg, id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE feedback SET user_seen = ?, user_read_at = ? WHERE id = ?`, msg, n, id); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -177,12 +182,24 @@ func (s *Store) feedbackThread(ctx context.Context, id, userID string, asAdmin, 
 	if err := rows.Err(); err != nil {
 		return f, nil, err
 	}
-	seen := "user_seen"
-	if asAdmin {
-		seen = "admin_seen"
+	if !markSeen {
+		return f, msgs, nil
 	}
-	if markSeen && len(msgs) > 0 {
-		_, err = s.db.ExecContext(ctx, `UPDATE feedback SET `+seen+` = MAX(`+seen+`, ?) WHERE id = ?`, msgs[len(msgs)-1].ID, id)
+	seen, readAt := "user_seen", "user_read_at"
+	if asAdmin {
+		seen, readAt = "admin_seen", "admin_read_at"
+	}
+	last := int64(0)
+	if len(msgs) > 0 {
+		last = msgs[len(msgs)-1].ID
+	}
+	n := now()
+	_, err = s.db.ExecContext(ctx, `UPDATE feedback SET `+seen+` = MAX(`+seen+`, ?), `+readAt+` = ? WHERE id = ?`, last, n, id)
+	// Answer with this side's own receipt as it is now.
+	if asAdmin {
+		f.AdminSeen, f.AdminReadAt = max(f.AdminSeen, last), n
+	} else {
+		f.UserSeen, f.UserReadAt = max(f.UserSeen, last), n
 	}
 	return f, msgs, err
 }
@@ -208,11 +225,11 @@ func (s *Store) AddFeedbackMessage(ctx context.Context, id, author string, fromA
 	}
 	msg, _ := res.LastInsertId()
 	// Writing means having seen everything before it.
-	update := `UPDATE feedback SET updated_at = ?, user_seen = ?, status = 'open' WHERE id = ?`
+	update := `UPDATE feedback SET updated_at = ?, user_seen = ?, user_read_at = ?, status = 'open' WHERE id = ?`
 	if fromAdmin {
-		update = `UPDATE feedback SET updated_at = ?, admin_seen = ? WHERE id = ?`
+		update = `UPDATE feedback SET updated_at = ?, admin_seen = ?, admin_read_at = ? WHERE id = ?`
 	}
-	if err := affected(tx.ExecContext(ctx, update, n, msg, id)); err != nil {
+	if err := affected(tx.ExecContext(ctx, update, n, msg, n, id)); err != nil {
 		return err
 	}
 	return tx.Commit()

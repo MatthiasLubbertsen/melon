@@ -1236,7 +1236,7 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   const [status, setStatus] = useState<'open' | 'closed' | undefined>('open')
   const [writing, setWriting] = useState(false)
   const list = useQuery({ queryKey: ['admin', 'feedback', status], queryFn: () => api.admin.feedback(status), refetchInterval: 60_000, placeholderData: (prev) => prev })
-  const thread = useQuery({ queryKey: ['admin', 'feedback', 'thread', open], queryFn: () => api.admin.feedbackThread(open!), enabled: open !== null })
+  const thread = useQuery({ queryKey: ['admin', 'feedback', 'thread', open], queryFn: () => api.admin.feedbackThread(open!), enabled: open !== null, refetchInterval: 30_000 })
   const done = (th: FeedbackThread) => {
     qc.setQueryData(['admin', 'feedback', 'thread', th.thread.id], th)
     qc.invalidateQueries({ queryKey: ['admin', 'feedback'] })

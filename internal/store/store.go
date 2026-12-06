@@ -148,6 +148,10 @@ var columns = []struct{ table, name, ddl string }{
 	{"feedback", "account_name", "TEXT NOT NULL DEFAULT ''"},
 	// When a feedback message was last edited; NULL when never.
 	{"feedback_messages", "edited_at", "INTEGER"},
+	// When the user and when an admin last opened a feedback thread, for
+	// read receipts. 0 when never (or before this was kept).
+	{"feedback", "user_read_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"feedback", "admin_read_at", "INTEGER NOT NULL DEFAULT 0"},
 	// What kind of appointment a detention is: Nakomen, SO, Herkansing, ...
 	{"detentions", "label", "TEXT NOT NULL DEFAULT ''"},
 	// How a visit was opened: "app" (an installed web app, a PWA) or "browser".
