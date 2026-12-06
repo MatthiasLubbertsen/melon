@@ -14,7 +14,7 @@ import { api, type Lesson } from '@/lib/api'
 import { formatDay, formatTime } from '@/lib/dates'
 import { lessonTitle } from '@/lib/choice'
 import { hyphenate } from '@/lib/hyphenate'
-import { isSO } from '@/lib/layoutWeek'
+import { isSO, minuteOfDay } from '@/lib/layoutWeek'
 import { useI18n, type Key } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -110,6 +110,8 @@ function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; h
  * their own name, so the cards then show the groups instead.
  */
 export const TeacherView = createContext(false)
+/** The usual times of each period. When set (the desktop week), period and times sit in a column left of the grid and a card only shows times that differ from it. */
+export const UsualTimes = createContext<Map<number, { start: number; end: number }> | null>(null)
 
 /** The period label of lessons that run on into each other: 7e–8e. */
 function usePeriodLabel() {
@@ -228,8 +230,18 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   const last = to ?? lesson
   const range = lesson.period && last.period && last.period.to !== lesson.period.from
   const moved = lesson.status === 'changed' && lesson.changes.includes('time')
+  const usual = useContext(UsualTimes)
+  const a = lesson.period && usual?.get(lesson.period.from)
+  const z = last.period && usual?.get(last.period.to)
+  const standard = !!a && !!z && Math.abs(a.start - minuteOfDay(lesson.start)) < 2 && Math.abs(z.end - minuteOfDay(last.end)) < 2
   return (
-    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+    <>
+    {usual && !standard && (
+      <span className={cn('lesson-time absolute right-2.5 bottom-1.5 hidden text-[0.7rem] leading-none tabular-nums md:block', moved ? changedInk : 'text-muted-foreground')}>
+        {formatTime(lesson.start, locale)}–{formatTime(last.end, locale)}
+      </span>
+    )}
+    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'md:hidden', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
       {lesson.period && (
         <span className={cn('leading-none', lesson.status === 'cancelled' && 'text-muted-foreground')} aria-label={t('period', { n: lesson.period.from })}>
           <span className={cn('font-semibold whitespace-nowrap tabular-nums', range ? 'text-base md:text-sm' : 'text-xl')}>{label(lesson.period.from, last.period?.to ?? lesson.period.to)}</span>
@@ -242,6 +254,7 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
         {formatTime(last.end, locale)}
       </span>
     </span>
+    </>
   )
 }
 
@@ -314,6 +327,7 @@ export function ReplacedCard({ appointment, cancelled, isNow, onOpen }: { appoin
  * one card of one height; tapping it opens the drawer, which lists every lesson.
  */
 export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isNow: (l: Lesson) => boolean; onOpen: (l: Lesson[]) => void }) {
+  const usual = useContext(UsualTimes)
   const { t, locale } = useI18n()
   const label = usePeriodLabel()
   const periods = lessons.flatMap((l) => (l.period ? [l.period.from, l.period.to] : []))
@@ -338,7 +352,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
     >
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
       {/* The same column as any lesson, period included, so this card is as tall as the others. */}
-      <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', periods.length && from !== to ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+      <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'md:hidden', periods.length && from !== to ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
         {periods.length > 0 && (
           <span className="leading-none" aria-label={t('period', { n: from })}>
             <span className={cn('font-semibold whitespace-nowrap tabular-nums', from !== to ? 'text-base md:text-sm' : 'text-xl')}>{label(from, to)}</span>
@@ -364,6 +378,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
  * below. Each half opens its own details.
  */
 export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesson; detentions: Lesson[]; isNow: boolean; onOpen: (l: Lesson) => void }) {
+  const usual = useContext(UsualTimes)
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
   const half = 'relative grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:px-2.5 md:py-1.5'
@@ -375,7 +390,7 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
       )}
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-cantaloupe" />
-      <span className="box-content flex shrink-0 py-2.5 pl-4 md:pl-3.5">
+      <span className={cn('box-content flex shrink-0 py-2.5 pl-4 md:pl-3.5', usual && 'md:hidden')}>
         <TimeColumn lesson={lesson} />
       </span>
       <span className="grid min-w-0 flex-1 auto-rows-fr">

@@ -10,7 +10,7 @@ import { savedWeeks, useUnreachable } from '@/lib/offline'
 import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
-import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard, TeacherView } from '@/components/Lesson'
+import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard, TeacherView, UsualTimes } from '@/components/Lesson'
 import { detentionSlots, isDetention, isSO, layoutWeek, type Cell } from '@/lib/layoutWeek'
 import { LinkDialog } from '@/components/LinkForm'
 import { Logo } from '@/components/Logo'
@@ -618,6 +618,7 @@ export function Schedule() {
           </div>
         </header>
 
+        <UsualTimes.Provider value={layout.times}>
         <main ref={mainRef} className={cn('grid gap-3 px-3 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6', picking && 'pb-28')} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onPointerDown={onPickDown} onPointerMove={onPickMove}>
           {account.canViewOthers && <PeopleSearch accountId={account.id} onPick={setPerson} />}
           {!account.canViewOthers && account.role === 'employee' && <CodeLookup accountId={account.id} onPick={setPerson} />}
@@ -704,13 +705,24 @@ export function Schedule() {
           <div
             ref={gridRef}
             style={{ '--cols': days.length, '--rows-base': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.5rem,auto)')].join(' ') } as CSSProperties}
-            className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows,var(--rows-base))] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
+            className={cn('grid gap-4 md:grid-cols-[3.25rem_repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows,var(--rows-base))] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
           >
+            {!loading &&
+              [...layout.times].map(([p, tm]) => (
+                <div key={`usual-${p}`} aria-hidden="true" style={{ '--c': 1, '--r': lineAt(tm.start) + 1, '--s': spanBetween(tm.start, tm.end) } as CSSProperties} className="hidden min-w-0 flex-col items-center justify-center text-center md:flex md:[grid-column:1] md:[grid-row:var(--r)/span_var(--s)] md:pb-3">
+                  <span className="text-xl leading-none font-semibold tabular-nums">{t('periodNumber', { n: p })}</span>
+                  <span className="lesson-time mt-1.5 text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
+                    {hhmm(tm.start)}
+                    <br />
+                    {hhmm(tm.end)}
+                  </span>
+                </div>
+              ))}
             {days.map((d, i) => {
               const ls = byDay.get(d) ?? []
               const dl = layout.days.get(d)!
               // Line 1 holds the day headers; period rows start below them.
-              const at = (line: number, span = 1) => ({ '--c': i + 1, '--r': line + 1, '--s': span }) as CSSProperties
+              const at = (line: number, span = 1) => ({ '--c': i + 2, '--r': line + 1, '--s': span }) as CSSProperties
               return (
                 <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold')}>
                   {loading ? (
@@ -807,6 +819,7 @@ export function Schedule() {
             })}
           </div>
         </main>
+        </UsualTimes.Provider>
 
         {/* The open lesson follows the schedule, so homework added in the drawer shows up in it. */}
         <LessonDrawer lessons={openNow} accountId={account.id} own={!person} homework={account.role !== 'parent'} onClose={() => setOpenLesson(null)} onEditDetention={editDetention} onAddToLesson={addToLesson} />
