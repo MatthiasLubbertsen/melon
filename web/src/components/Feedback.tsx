@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Chip } from '@/components/bits'
 import { api, type FeedbackAfterDelete, type FeedbackKind, type FeedbackThread, type FeedbackSummary } from '@/lib/api'
 import { formatTime } from '@/lib/dates'
-import { linkify } from '@/lib/linkify'
+import { GROUP_GAP_MS, linkify, shortLinkLabel } from '@/lib/linkify'
 import { useI18n } from '@/lib/i18n'
 import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -48,7 +48,7 @@ export function ThreadRow({ thread: f, title, onOpen }: { thread: FeedbackSummar
         )}
         {f.status === 'closed' && <span className="text-xs text-muted-foreground">{t('feedbackClosed')}</span>}
       </span>
-      <span className="line-clamp-2 text-sm">{f.preview}</span>
+      <span className="line-clamp-2 text-sm [overflow-wrap:anywhere]">{f.preview}</span>
       <span className="text-xs text-muted-foreground">
         {new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(f.updatedAt))} · {formatTime(f.updatedAt, locale)} · {plural('feedbackCount', f.messages)}
       </span>
@@ -71,26 +71,26 @@ function MessageBody({ body, openThread }: { body: string; openThread?: OpenThre
         if (part.kind === 'text') return part.text
         if (part.kind === 'url') {
           return (
-            <a key={i} href={part.href} target="_blank" rel="noreferrer" className={linkClass}>
-              {part.text}
+            <a key={i} href={part.href} target="_blank" rel="noreferrer" title={part.href} className={linkClass}>
+              {shortLinkLabel(part.text)}
             </a>
           )
         }
         if (openThread && 'href' in openThread) {
           return (
             <Link key={i} to={openThread.href(part.id)} className={linkClass}>
-              {part.text}
+              {part.id}
             </Link>
           )
         }
         if (openThread) {
           return (
             <button key={i} type="button" onClick={() => openThread.onOpen(part.id)} className={linkClass}>
-              {part.text}
+              {part.id}
             </button>
           )
         }
-        return part.text
+        return part.kind === 'feedback' && part.text !== part.id ? shortLinkLabel(part.text) : part.text
       })}
     </>
   )
@@ -141,17 +141,24 @@ export function ThreadView({
   const firstId = thread.messages[0]?.id
   return (
     <div className="grid min-w-0 gap-3">
-      <ol className="grid gap-2">
-        {thread.messages.map((m) => {
+      <ol className="grid gap-1">
+        {thread.messages.map((m, i) => {
           const mine = (side === 'admin') === m.fromAdmin
+          // A run of messages from the same sender within a few minutes shows
+          // the name and time once, on the first.
+          const prev = thread.messages[i - 1]
+          const groupStart = !prev || prev.fromAdmin !== m.fromAdmin || prev.mine !== m.mine || new Date(m.at).getTime() - new Date(prev.at).getTime() > GROUP_GAP_MS
+          const when = `${new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(m.at))} ${formatTime(m.at, locale)}`
           const canEdit = m.mine
           const canDelete = m.mine || side === 'admin'
           const editing = changing?.kind === 'edit' && changing.id === m.id ? changing : null
           return (
-            <li key={m.id} className={cn('group/msg grid max-w-[85%] gap-0.5', mine ? 'justify-self-end' : 'justify-self-start')}>
-              <span className={cn('px-1 text-xs text-muted-foreground', mine && 'text-right')}>
-                {mine ? t('feedbackYou') : otherName} · {new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(m.at))} {formatTime(m.at, locale)}
-              </span>
+            <li key={m.id} className={cn('group/msg grid max-w-[85%] min-w-0 gap-0.5', mine ? 'justify-self-end' : 'justify-self-start', groupStart && i > 0 && 'mt-2')}>
+              {groupStart && (
+                <span className={cn('px-1 text-xs text-muted-foreground', mine && 'text-right')}>
+                  {mine ? t('feedbackYou') : otherName} · {when}
+                </span>
+              )}
               {editing ? (
                 <form
                   className="grid w-[min(28rem,75vw)] gap-2"
@@ -183,7 +190,7 @@ export function ThreadView({
                 </form>
               ) : (
                 <div className={cn('flex items-center gap-1', mine && 'flex-row-reverse')}>
-                  <p className={cn('min-w-0 rounded-2xl px-3.5 py-2 text-sm break-words whitespace-pre-wrap', mine ? 'rounded-br-md bg-honeydew-tint text-honeydew-ink' : 'rounded-bl-md bg-muted')}>
+                  <p title={groupStart ? undefined : when} className={cn('min-w-0 rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap [overflow-wrap:anywhere]', mine ? 'rounded-br-md bg-honeydew-tint text-honeydew-ink' : 'rounded-bl-md bg-muted')}>
                     <MessageBody body={m.body} openThread={openThread} />
                     {m.editedAt && (
                       <span className="ml-1.5 text-xs whitespace-nowrap opacity-70" title={`${new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(m.editedAt))} ${formatTime(m.editedAt, locale)}`}>

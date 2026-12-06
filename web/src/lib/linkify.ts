@@ -41,3 +41,21 @@ export function linkify(text: string): TextPart[] {
 
 /** The address that opens a feedback thread in the admin dashboard. */
 export const feedbackPermalink = (id: string) => `${window.location.origin}/admin/feedback/${id}`
+
+/**
+ * A short, readable label for a long web address, such as a Slack link:
+ * the site and the start of the path. The link itself keeps the full address.
+ */
+export function shortLinkLabel(href: string, max = 40): string {
+  let label = href
+  try {
+    const u = new URL(href)
+    label = u.host.replace(/^www\./, '') + (u.pathname === '/' ? '' : u.pathname) + u.search + u.hash
+  } catch {
+    // Not a URL after all: shorten it as it is.
+  }
+  return label.length > max ? `${label.slice(0, max - 1)}…` : label
+}
+
+/** Messages closer together than this, from the same side, read as one group. */
+export const GROUP_GAP_MS = 5 * 60_000
