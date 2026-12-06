@@ -286,7 +286,7 @@ export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Less
       {/* The coloured edge makes changes visible while scrolling. */}
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', cancelled ? 'bg-watermelon' : changed ? 'bg-cantaloupe' : isNow ? 'bg-honeydew' : 'bg-transparent')} />
       <TimeColumn lesson={lesson} to={last} />
-      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-[5px]">
         <TitleLine lesson={lesson} so={so} />
         <MetaLine lesson={lesson} />
       </span>
@@ -364,7 +364,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
           {formatTime(new Date(end).toISOString(), locale)}
         </span>
       </span>
-      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-[5px]">
         <span className="truncate text-base leading-snug font-medium">{t('multiLessons', { n: lessons.length })}</span>
         <span className="block min-h-5 truncate text-sm leading-5 text-muted-foreground">{names}</span>
       </span>
