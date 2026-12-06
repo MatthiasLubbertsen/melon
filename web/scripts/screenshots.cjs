@@ -545,7 +545,7 @@ async function main() {
     await card.waitFor()
     const lessonId = await card.getAttribute('data-lesson')
     await card.click()
-    const add = page.getByRole('button', { name: 'Toevoegen aan dit uur' })
+    const add = page.getByRole('button', { name: 'Afspraak toevoegen aan dit uur' })
     await add.waitFor()
     await add.scrollIntoViewIfNeeded()
     await shot(`26-add-to-lesson-button-${theme}`)
