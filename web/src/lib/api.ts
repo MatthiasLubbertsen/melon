@@ -189,6 +189,8 @@ export type AdminAnalytics = {
   /** "" is direct, "~" is everything that did not make the list. */
   referrers: Labelled[]
   devices: Labelled[]
+  /** "app" is an installed web app, "browser" a tab, "" a visit from before this was counted. */
+  displays: Labelled[]
   browsers: Labelled[]
   systems: Labelled[]
   /** Visits per length bar, shortest first. */

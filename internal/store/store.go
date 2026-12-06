@@ -148,6 +148,9 @@ var columns = []struct{ table, name, ddl string }{
 	{"feedback", "account_name", "TEXT NOT NULL DEFAULT ''"},
 	// What kind of appointment a detention is: Nakomen, SO, Herkansing, ...
 	{"detentions", "label", "TEXT NOT NULL DEFAULT ''"},
+	// How a visit was opened: "app" (an installed web app, a PWA) or "browser".
+	// Empty for visits from before this was counted.
+	{"web_visits", "display", "TEXT NOT NULL DEFAULT ''"},
 }
 
 func Open(dataDir string) (*Store, error) {

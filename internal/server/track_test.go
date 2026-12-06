@@ -60,7 +60,7 @@ func TestTrackAndAnalytics(t *testing.T) {
 
 	// A visit from a phone that came from a poster, who looks at two pages.
 	visit := map[string]string{"User-Agent": safariPhone}
-	if code := admin.track(map[string]any{"type": "view", "visit": "visit-phone-1", "page": "schedule", "new": true, "ref": "Poster", "touch": true}, visit); code != 204 {
+	if code := admin.track(map[string]any{"type": "view", "visit": "visit-phone-1", "page": "schedule", "new": true, "ref": "Poster", "touch": true, "app": true}, visit); code != 204 {
 		t.Fatalf("view: %d", code)
 	}
 	admin.track(map[string]any{"type": "view", "visit": "visit-phone-1", "page": "settings", "secs": 20}, visit)
@@ -168,6 +168,9 @@ func TestTrackAndAnalytics(t *testing.T) {
 	find(t, list(t, a, "referrers"), "key", "poster")
 	find(t, list(t, a, "referrers"), "key", "google.com")
 	find(t, list(t, a, "devices"), "key", "mobile")
+	// The phone was opened as an installed app, the desktop visit in a browser tab.
+	find(t, list(t, a, "displays"), "key", "app")
+	find(t, list(t, a, "displays"), "key", "browser")
 	find(t, list(t, a, "devices"), "key", "desktop")
 	find(t, list(t, a, "browsers"), "key", "Safari")
 	find(t, list(t, a, "browsers"), "key", "Chrome")

@@ -107,7 +107,7 @@ it only counts once it is linked, and linking proves it with Zermelo.
   the Netherlands with the profiles of each school in the town it stands in
   (an admin picks the town from PDOK's place search), pages, where visits came from (a link from another site, or a
   `?ref=poster` you add to an address yourself), device, browser and operating
-  system, how long visits last, and how often things happen: homework added
+  system, whether Melon was opened as an installed app or in a browser, how long visits last, and how often things happen: homework added
   and finished, subjects renamed, searches, "Nieuw in Melon" opened, feedback
   sent, theme and language changes. Homework and feedback made before the
   statistics existed are counted by the day they were made.
@@ -173,7 +173,7 @@ it only counts once it is linked, and linking proves it with Zermelo.
 
 The web app tells Melon what it shows (`POST /api/app/track`) and a handful of
 UI choices (theme, language, search, the release dialog). The server keeps
-counts, and per visit the device, browser, operating system and referrer it
+counts, and per visit the device, browser, operating system, whether it was an installed app, and referrer it
 read from the request. It does not keep the IP address, the user
 agent, or anything that names a profile: a visit is a random id in
 `sessionStorage`, gone when the tab closes, and it never touches the profile or

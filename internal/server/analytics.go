@@ -122,7 +122,7 @@ func (s *Server) analytics(ctx context.Context) (map[string]any, error) {
 		return nil, err
 	}
 	by := map[string][]store.Count{}
-	for _, col := range []string{"referrer", "device", "browser", "os"} {
+	for _, col := range []string{"referrer", "device", "browser", "os", "display"} {
 		if by[col], err = s.Store.VisitsBy(ctx, col, since); err != nil {
 			return nil, err
 		}
@@ -194,8 +194,10 @@ func (s *Server) analytics(ctx context.Context) (map[string]any, error) {
 		"pages":       topPages,
 		"referrers":   top(by["referrer"], 8),
 		"devices":     top(by["device"], 5),
-		"browsers":    top(by["browser"], 6),
-		"systems":     top(by["os"], 6),
+		// "app" (installed web app), "browser", and "" for visits from before this was counted.
+		"displays": top(by["display"], 4),
+		"browsers": top(by["browser"], 6),
+		"systems":  top(by["os"], 6),
 		// Where Melon is used: per school, its profiles and how many opened
 		// Melon in the window, and the places an admin put it in. Both come
 		// from the profiles, so the map covers the whole history.

@@ -541,17 +541,19 @@ async function main() {
     const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
     const safariPhone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1'
     const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:127.0) Gecko/20100101 Firefox/127.0'
-    for (const [ua, mobile, referer] of [
-      [safariPhone, true, undefined],
-      [safariPhone, true, undefined],
-      [chrome, false, 'https://www.google.com/'],
-      [safariPhone, true, 'https://wa.me/'],
-      [firefox, false, undefined],
-      [chrome, false, 'https://github.com/'],
-      [chrome, false, undefined],
-      [safariPhone, true, undefined],
+    // The last element: opened as an installed app (like a home screen icon) and not in a tab.
+    for (const [ua, mobile, referer, installed] of [
+      [safariPhone, true, undefined, true],
+      [safariPhone, true, undefined, false],
+      [chrome, false, 'https://www.google.com/', false],
+      [safariPhone, true, 'https://wa.me/', true],
+      [firefox, false, undefined, false],
+      [chrome, false, 'https://github.com/', false],
+      [chrome, false, undefined, false],
+      [safariPhone, true, undefined, false],
     ]) {
       const visitor = await browser.newContext({ viewport: mobile ? phone : desktop, userAgent: ua, hasTouch: mobile, locale: 'nl-NL' })
+      if (installed) await visitor.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
       const v = await visitor.newPage()
       await v.goto(BASE, { referer })
       await v.getByRole('button', { name: 'Bekijk de demo' }).click()
