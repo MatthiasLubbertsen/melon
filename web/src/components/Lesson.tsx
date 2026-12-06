@@ -314,6 +314,10 @@ export function ReplacedCard({ appointment, cancelled, isNow, onOpen }: { appoin
  */
 export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isNow: (l: Lesson) => boolean; onOpen: (l: Lesson[]) => void }) {
   const { t, locale } = useI18n()
+  const label = usePeriodLabel()
+  const periods = lessons.flatMap((l) => (l.period ? [l.period.from, l.period.to] : []))
+  const from = Math.min(...periods)
+  const to = Math.max(...periods)
   const start = Math.min(...lessons.map((l) => new Date(l.start).getTime()))
   const end = Math.max(...lessons.map((l) => new Date(l.end).getTime()))
   const changed = lessons.some((l) => l.status === 'changed')
@@ -326,16 +330,24 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
       aria-haspopup="dialog"
       data-lessons={lessons.map((l) => l.id).join(' ')}
       className={cn(
-        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:py-2',
+        'relative flex min-h-[4.625rem] w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:py-2',
         changed && 'border-cantaloupe/60',
         lessons.some(isNow) && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
       )}
     >
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
-      <span className="lesson-time flex w-11 shrink-0 flex-col items-center justify-center text-center text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
-        {formatTime(new Date(start).toISOString(), locale)}
-        <br />
-        {formatTime(new Date(end).toISOString(), locale)}
+      {/* The same column as any lesson, period included, so this card is as tall as the others. */}
+      <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', periods.length && from !== to ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+        {periods.length > 0 && (
+          <span className="leading-none" aria-label={t('period', { n: from })}>
+            <span className={cn('font-semibold whitespace-nowrap tabular-nums', from !== to ? 'text-base md:text-sm' : 'text-xl')}>{label(from, to)}</span>
+          </span>
+        )}
+        <span className={cn('lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums', periods.length > 0 && 'mt-1.5')}>
+          {formatTime(new Date(start).toISOString(), locale)}
+          <br />
+          {formatTime(new Date(end).toISOString(), locale)}
+        </span>
       </span>
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
         <span className="truncate text-base leading-snug font-medium">{t('multiLessons', { n: lessons.length })}</span>
