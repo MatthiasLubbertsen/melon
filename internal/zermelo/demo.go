@@ -244,19 +244,37 @@ func (d Demo) LiveSchedule(_ context.Context, _, token, kind, code, week string)
 			lessons[3].LocationChanged = true
 			lessons[3].ChangeDescription = "Het lokaal is gewijzigd (was " + lessons[3].Locations[0] + ")."
 			lessons[3].Locations = []string{"301"}
+			// Two appointments in the same period: Zermelo's "Meerdere afspraken".
+			twin := lessons[2]
+			other := demoSubjects[order[count]]
+			twin.Subjects = []string{other.code}
+			if kind == "teacher" {
+				twin.Groups = []string{"4a"}
+			} else {
+				twin.Teachers = []string{other.teacher}
+				twin.Groups = []string{"3a." + other.code}
+				twin.Locations = []string{other.room}
+			}
+			lessons = append(lessons, twin)
 		case 1:
 			substitute(&lessons[2], kind, "ozt", "204")
 			lessons[n-1].Cancelled = true
 			lessons[n-1].ChangeDescription = "Deze les vervalt."
 		case 2:
+			// A test whose room changed too.
 			lessons[1].Type = "exam"
 			lessons[1].SchedulerRemark = "Toets hoofdstuk 3"
+			lessons[1].LocationChanged = true
+			lessons[1].ChangeDescription = "Het lokaal is gewijzigd (was " + lessons[1].Locations[0] + ")."
+			lessons[1].Locations = []string{"A04"}
 			lessons[4].Cancelled = true
 			lessons[4].ChangeDescription = "Deze les vervalt."
 			lessons[2].LocationChanged = true
 			lessons[2].ChangeDescription = "Het lokaal is gewijzigd (was " + lessons[2].Locations[0] + ")."
 			lessons[2].Locations = []string{"B12"}
 		case 3:
+			lessons[1].SchedulerRemark = "Gastsprekers van de TU Delft vertellen over hun werk. Neem je laptop mee en kom op tijd, de zaal gaat om 10.25 uur dicht."
+			lessons[4].Type = "exam"
 			// Move one lesson to the first free period after the last one.
 			from := *lessons[2].StartSlot
 			to := first + n
@@ -268,8 +286,18 @@ func (d Demo) LiveSchedule(_ context.Context, _, token, kind, code, week string)
 			lessons = append(append(lessons[:2:2], lessons[3:]...), moved)
 			substitute(&lessons[0], kind, "dkr", "B12")
 		case 4:
-			lessons[n-1].Cancelled = true
-			lessons[n-1].ChangeDescription = "Deze les vervalt."
+			// The last two periods that follow each other without a break (1-2, 3-4, 5-6, 7-8)
+			// are the same subject, and both are cancelled.
+			pair := n - 2
+			for pair > 0 && (first+pair)%2 == 0 {
+				pair--
+			}
+			lessons[pair+1].Subjects, lessons[pair+1].Teachers = lessons[pair].Subjects, lessons[pair].Teachers
+			lessons[pair+1].Groups, lessons[pair+1].Locations = lessons[pair].Groups, lessons[pair].Locations
+			for _, i := range []int{pair, pair + 1, n - 1} {
+				lessons[i].Cancelled = true
+				lessons[i].ChangeDescription = "Deze les vervalt."
+			}
 			p := first + n
 			act := Appointment{Type: "activity", StartSlot: &p, EndSlot: &p, Locations: []string{"aula"}, SchedulerRemark: "Voorlichting profielkeuze"}
 			act.Start, act.End = at(p)

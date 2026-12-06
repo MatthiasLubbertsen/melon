@@ -85,7 +85,9 @@ export function Schedule() {
   const navigate = useNavigate()
   const [day, setDay] = useRememberedDay(link?.day)
   const [person, setPerson] = useState<Person | null>(null)
-  const [openLesson, setOpenLesson] = useState<Lesson | null>(null)
+  // What the drawer shows: one lesson, or the lessons of a "Meerdere afspraken" card or a merged block.
+  const [openLessons, setOpenLessons] = useState<Lesson[] | null>(null)
+  const setOpenLesson = useCallback((l: Lesson | null) => setOpenLessons(l && [l]), [])
   const [relinking, setRelinking] = useState(false)
   const [manual, setManual] = useState(false)
   // Adding a detention: the dialog, or the dialog stepped aside to pick periods on the schedule.
@@ -157,8 +159,10 @@ export function Schedule() {
     if (l) setOpenLesson(l)
     setLink(null)
     navigate('/', { replace: true })
-  }, [link, loadedWeek, query.isFetching, lessons, navigate])
+  }, [link, loadedWeek, query.isFetching, lessons, navigate, setOpenLesson])
 
+  // The open lessons follow the schedule, so homework added in the drawer shows up in it.
+  const openNow = useMemo(() => openLessons && openLessons.map((o) => lessons.find((l) => l.id === o.id) ?? o), [openLessons, lessons])
   const dayLessons = byDay.get(day) ?? []
   const dayChanges = dayLessons.filter((l) => l.status !== 'scheduled')
   const fetchedAt = query.data?.meta.fetchedAt
@@ -288,17 +292,20 @@ export function Schedule() {
         toast.error(t('detentionLoadFailed'))
       }
     },
-    [account.id, t],
+    [account.id, t, setOpenLesson],
   )
   // Adding to a lesson from its sheet: the same form as the + in the header, filled in from the lesson.
-  const addToLesson = useCallback((l: Lesson) => {
-    setEditing(null)
-    setAddingTo(l)
-    setOpenLesson(null)
-    setPicked(null)
-    setDetentionSession((n) => n + 1)
-    setAdding('form')
-  }, [])
+  const addToLesson = useCallback(
+    (l: Lesson) => {
+      setEditing(null)
+      setAddingTo(l)
+      setOpenLesson(null)
+      setPicked(null)
+      setDetentionSession((n) => n + 1)
+      setAdding('form')
+    },
+    [setOpenLesson],
+  )
   const prefill = useMemo<DetentionInput | null>(
     () =>
       addingTo && {
@@ -445,7 +452,7 @@ export function Schedule() {
         }
       : { className: '' }
   const lessonGroup = (g: Lesson[]) =>
-    g.length === 1 ? <LessonCard key={g[0].id} lesson={g[0]} isNow={isNow(g[0])} onOpen={() => setOpenLesson(g[0])} /> : <LessonGroup key={g[0].id} lessons={g} isNow={isNow} onOpen={setOpenLesson} />
+    g.length === 1 ? <LessonCard key={g[0].id} lesson={g[0]} isNow={isNow(g[0])} onOpen={() => setOpenLesson(g[0])} /> : <LessonGroup key={g[0].id} lessons={g} isNow={isNow} onOpen={setOpenLessons} />
   // Search: jump to a lesson and make it light up, open it, or go to a day.
   const [flash, setFlash] = useState<{ lesson?: string; day?: string; n: number } | null>(null)
   const onSearch = useCallback(
@@ -469,7 +476,7 @@ export function Schedule() {
           break
       }
     },
-    [setDay],
+    [setDay, setOpenLesson],
   )
   useEffect(() => {
     if (!flash || loading) return
@@ -726,7 +733,7 @@ export function Schedule() {
                                   <SplitCard lesson={c.groups[0][0]} detentions={c.detentions} isNow={isNow(c.groups[0][0])} onOpen={setOpenLesson} />
                                 ) : (
                                   <>
-                                    {c.groups.map((g) => lessonGroup(g))}
+                                    {c.merged ? <LessonCard key={c.merged[0].id} lesson={c.merged[0]} merged={c.merged} isNow={c.merged.some(isNow)} onOpen={() => setOpenLessons(c.merged!)} /> : c.groups.map((g) => lessonGroup(g))}
                                     {c.detentions.map((d) => (
                                       <LessonCard key={d.id} lesson={d} isNow={isNow(d)} onOpen={() => setOpenLesson(d)} />
                                     ))}
@@ -774,7 +781,7 @@ export function Schedule() {
         </main>
 
         {/* The open lesson follows the schedule, so homework added in the drawer shows up in it. */}
-        <LessonDrawer lesson={openLesson && (lessons.find((l) => l.id === openLesson.id) ?? openLesson)} accountId={account.id} own={!person} homework={account.role !== 'parent'} onClose={() => setOpenLesson(null)} onEditDetention={editDetention} onAddToLesson={addToLesson} />
+        <LessonDrawer lessons={openNow} accountId={account.id} own={!person} homework={account.role !== 'parent'} onClose={() => setOpenLesson(null)} onEditDetention={editDetention} onAddToLesson={addToLesson} />
         <DetentionDialog
           open={adding === 'form'}
           onOpenChange={(o) => setAdding(o ? 'form' : 'no')}
@@ -814,7 +821,7 @@ export function Schedule() {
         )}
         <LinkDialog open={relinking} onOpenChange={setRelinking} initialSchool={account.school} />
         {/* Not over a lesson opened from a link; it asks once that is closed. */}
-        <PinPrompt ready={!!query.data && !openLesson} />
+        <PinPrompt ready={!!query.data && !openLessons} />
       </div>
     </TeacherView.Provider>
   )
