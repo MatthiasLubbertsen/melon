@@ -133,10 +133,12 @@ it only counts once it is linked, and linking proves it with Zermelo.
 - **Log**: everything an admin did above, including every shown Zermelo token.
 - **For agents (MCP)**: an admin can tick *Beheertools via MCP* when making an
   API key, or when approving an MCP app. That connection then also gets
-  read-only `admin_*` tools: `admin_overview`, `admin_analytics`, `admin_find_profiles`,
+  `admin_*` tools: read-only `admin_overview`, `admin_analytics`, `admin_find_profiles`,
   `admin_get_profile`, `admin_check_account` (live with Zermelo),
   `admin_get_schedule` (any account, as its owner sees it), `admin_suggestions`
-  and `admin_get_log`. Reading a schedule or checking an account is logged.
+  and `admin_get_log`, and for feedback `admin_list_feedback`, `admin_get_feedback`,
+  `admin_create_feedback`, `admin_reply_feedback` and `admin_resolve_feedback`.
+  Reading a schedule, checking an account and every feedback change is logged.
   Tokens, PINs, viewing as a user and deleting stay in the browser. The tools
   only work while the profile is still an admin.
 

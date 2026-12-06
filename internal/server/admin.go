@@ -956,7 +956,7 @@ type logEntry struct {
 
 func logTargetKind(action string) string {
 	switch action {
-	case "feedback_reply", "feedback_closed", "feedback_open":
+	case "feedback_reply", "feedback_closed", "feedback_open", "feedback_create":
 		return "feedback"
 	case "set_subject", "reset_subject":
 		return "subject"

@@ -1,6 +1,8 @@
 package server
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/matthiaslubbertsen/melon/internal/zermelo"
@@ -105,5 +107,76 @@ func TestFeedbackFromParent(t *testing.T) {
 	f := body["data"].([]any)[0].(map[string]any)
 	if f["profileName"] != "Eva de Vries" || f["accountName"] != child["zermeloName"] {
 		t.Fatalf("from %v about %v, want Eva de Vries about %v", f["profileName"], f["accountName"], child["zermeloName"])
+	}
+}
+
+// Admins answer, resolve and file feedback through the admin MCP tools.
+func TestFeedbackAdminMCP(t *testing.T) {
+	admin := setupAdmins(t, zermelo.DemoSchool+":bkn")
+	_, body := admin.do("POST", "/api/app/demo", "", map[string]any{})
+	own, _ := ids(t, body)
+	_, body = admin.do("POST", "/api/app/keys", "", map[string]any{"name": "debug", "accountIds": []string{own}, "admin": true})
+	debug := data(t, body)["key"].(string)
+	_, body = admin.do("POST", "/api/app/keys", "", map[string]any{"name": "plain", "accountIds": []string{own}})
+	plain := data(t, body)["key"].(string)
+	user := admin.fresh()
+	user.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
+	_, body = user.do("POST", "/api/app/feedback", "", map[string]any{"kind": "bug", "text": "Rooster laadt niet."})
+	id := data(t, body)["thread"].(map[string]any)["id"].(string)
+
+	if _, ok := mcpCall(t, admin, plain, "admin_list_feedback", nil); ok {
+		t.Fatal("a key without the admin opt-in listed feedback")
+	}
+	out, ok := mcpCall(t, admin, debug, "admin_list_feedback", nil)
+	if list := out["feedback"].([]any); !ok || len(list) != 1 || list[0].(map[string]any)["id"] != id {
+		t.Fatalf("list: %v", out)
+	}
+	if _, ok := mcpCall(t, admin, debug, "admin_list_feedback", map[string]any{"status": "nope"}); ok {
+		t.Fatal("bad status accepted")
+	}
+	// Reading through the tool leaves it unread for the admins in the dashboard.
+	if out, ok := mcpCall(t, admin, debug, "admin_get_feedback", map[string]any{"id": id}); !ok || len(out["messages"].([]any)) != 1 {
+		t.Fatalf("get: %v", out)
+	}
+	if _, body := admin.do("GET", "/api/app/admin/overview", "", nil); data(t, body)["unreadFeedback"] != 1.0 {
+		t.Fatal("reading through MCP marked the thread read")
+	}
+	if _, ok := mcpCall(t, admin, debug, "admin_get_feedback", map[string]any{"id": "fb_nope"}); ok {
+		t.Fatal("got a missing thread")
+	}
+	if out, ok := mcpCall(t, admin, debug, "admin_reply_feedback", map[string]any{"id": id, "text": "Welke browser?"}); !ok || len(out["messages"].([]any)) != 2 {
+		t.Fatalf("reply: %v", out)
+	}
+	if out, ok := mcpCall(t, admin, debug, "admin_resolve_feedback", map[string]any{"id": id}); !ok || out["thread"].(map[string]any)["status"] != "closed" {
+		t.Fatalf("resolve: %v", out)
+	}
+	if out, _ := mcpCall(t, admin, debug, "admin_list_feedback", map[string]any{"status": "resolved"}); len(out["feedback"].([]any)) != 1 {
+		t.Fatalf("resolved list: %v", out)
+	}
+	_, body = user.do("GET", "/api/app/feedback/"+id, "", nil)
+	if msgs := data(t, body)["messages"].([]any); msgs[1].(map[string]any)["body"] != "Welke browser?" || msgs[1].(map[string]any)["fromAdmin"] != true {
+		t.Fatalf("user does not see the answer: %v", msgs)
+	}
+
+	// Admins have no limit on open threads; users do.
+	for i := 0; i < maxOpenFeedback+1; i++ {
+		if out, ok := mcpCall(t, admin, debug, "admin_create_feedback", map[string]any{"kind": "idea", "text": "Idee"}); !ok {
+			t.Fatalf("admin create %d: %v", i, out)
+		}
+	}
+	if code, _ := admin.do("POST", "/api/app/feedback", "", map[string]any{"kind": "idea", "text": "Nog een"}); code != 201 {
+		t.Fatalf("admin hit the open limit: %d", code)
+	}
+	for i := 0; i < maxOpenFeedback-1; i++ {
+		user.do("POST", "/api/app/feedback", "", map[string]any{"kind": "idea", "text": "Idee"})
+	}
+	user.do("POST", "/api/app/feedback/"+id+"/messages", "", map[string]any{"text": "Firefox"}) // reopens: 10 open
+	if code, _ := user.do("POST", "/api/app/feedback", "", map[string]any{"kind": "idea", "text": "Te veel"}); code != 429 {
+		t.Fatalf("user over the open limit: %d", code)
+	}
+	out, _ = mcpCall(t, admin, debug, "admin_get_log", nil)
+	raw, _ := json.Marshal(out)
+	if !strings.Contains(string(raw), `"action":"feedback_create"`) || !strings.Contains(string(raw), `"action":"feedback_closed"`) {
+		t.Fatalf("log: %s", raw)
 	}
 }

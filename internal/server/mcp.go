@@ -67,6 +67,9 @@ type mcpArgs struct {
 	Done        *bool   `json:"done"`
 	MoveTo      string  `json:"move_to"`
 	URL         string  `json:"url"`
+	Kind        string  `json:"kind"`
+	Status      string  `json:"status"`
+	Reopen      bool    `json:"reopen"`
 }
 
 func schema(required []string, props map[string]any) map[string]any {
@@ -406,7 +409,7 @@ func toolError(msg string) map[string]any {
 func mcpInstructions(p core.Principal) string {
 	text := "Melon gives live access to Dutch school schedules from Zermelo. Start with list_accounts. Schedules change often: fetch again rather than relying on earlier results, and always point out cancelled or changed lessons."
 	if p.Admin {
-		text += " This connection also has the admin_* tools, for debugging Melon for any user: start with admin_find_profiles, then admin_get_profile, admin_check_account and admin_get_schedule. They only read; reading a user's schedule or checking their account is written to the admin log."
+		text += " This connection also has the admin_* tools, for debugging Melon for any user: start with admin_find_profiles, then admin_get_profile, admin_check_account and admin_get_schedule. For feedback, admin_list_feedback and admin_get_feedback read the threads users sent, and admin_reply_feedback, admin_resolve_feedback and admin_create_feedback write to them; replies go to the user as from \"Melon\". Reading a user's schedule, checking their account and every feedback change is written to the admin log."
 	}
 	return text
 }

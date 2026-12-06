@@ -134,35 +134,49 @@ func (s *Server) handleCreateFeedback(w http.ResponseWriter, r *http.Request, p 
 		writeErr(w, err)
 		return
 	}
-	page := strings.TrimSpace(body.Page)
+	id, err := s.createFeedback(r.Context(), p, body.Kind, text, body.Page, body.Account)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	s.writeThread(w, r, id, p.UserID, false, http.StatusCreated)
+}
+
+// createFeedback opens a thread from a profile and returns its id. Admins
+// have no limit on open threads: they file things for themselves too.
+func (s *Server) createFeedback(ctx context.Context, p core.Principal, kind, text, page, accountID string) (string, error) {
+	page = strings.TrimSpace(page)
 	if len(page) > 200 {
 		page = page[:200]
 	}
-	if n, err := s.Store.OpenFeedbackCount(r.Context(), p.UserID); err != nil {
-		writeErr(w, err)
-		return
-	} else if n >= maxOpenFeedback {
-		writeErr(w, core.Errf(http.StatusTooManyRequests, "too_much_feedback", "You have %d open messages already. Add to one of those instead.", n))
-		return
+	admin, err := s.isAdmin(ctx, p.UserID)
+	if err != nil {
+		return "", err
+	}
+	if !admin {
+		if n, err := s.Store.OpenFeedbackCount(ctx, p.UserID); err != nil {
+			return "", err
+		} else if n >= maxOpenFeedback {
+			return "", core.Errf(http.StatusTooManyRequests, "too_much_feedback", "You have %d open messages already. Add to one of those instead.", n)
+		}
 	}
 	// Only a name from the profile's own accounts, never whatever was sent.
 	accountName := ""
-	if body.Account != "" {
-		if accounts, err := s.Store.Accounts(r.Context(), p.UserID); err == nil {
+	if accountID != "" {
+		if accounts, err := s.Store.Accounts(ctx, p.UserID); err == nil {
 			for _, a := range accounts {
-				if a.ID == body.Account {
+				if a.ID == accountID {
 					accountName = a.DisplayName
 				}
 			}
 		}
 	}
 	id := secret.ID("fb")
-	if err := s.Store.CreateFeedback(r.Context(), id, p.UserID, body.Kind, page, accountName, text); err != nil {
-		writeErr(w, err)
-		return
+	if err := s.Store.CreateFeedback(ctx, id, p.UserID, kind, page, accountName, text); err != nil {
+		return "", err
 	}
-	s.Core.Count(analytics.FeedbackSent, body.Kind)
-	s.writeThread(w, r, id, p.UserID, false, http.StatusCreated)
+	s.Core.Count(analytics.FeedbackSent, kind)
+	return id, nil
 }
 
 func (s *Server) handleMyFeedbackThread(w http.ResponseWriter, r *http.Request, p core.Principal) {
@@ -191,10 +205,20 @@ func (s *Server) handleAdminFeedback(w http.ResponseWriter, r *http.Request, _ c
 	if status != "open" && status != "closed" {
 		status = ""
 	}
-	list, err := s.Store.AllFeedback(r.Context(), status, 200)
+	out, err := s.adminFeedbackList(r.Context(), status, 200)
 	if err != nil {
 		writeErr(w, err)
 		return
+	}
+	writeData(w, out)
+}
+
+// adminFeedbackList is every thread with whose it is, filtered on status
+// (open or closed) unless that is empty.
+func (s *Server) adminFeedbackList(ctx context.Context, status string, limit int) ([]feedbackView, error) {
+	list, err := s.Store.AllFeedback(ctx, status, limit)
+	if err != nil {
+		return nil, err
 	}
 	names := map[string]string{}
 	out := []feedbackView{}
@@ -202,13 +226,13 @@ func (s *Server) handleAdminFeedback(w http.ResponseWriter, r *http.Request, _ c
 		v := toFeedbackView(f)
 		v.ProfileID = f.UserID
 		if _, ok := names[f.UserID]; !ok {
-			names[f.UserID] = s.profileName(r.Context(), f.UserID)
+			names[f.UserID] = s.profileName(ctx, f.UserID)
 		}
 		v.ProfileName = names[f.UserID]
 		v.AccountName = f.AccountName
 		out = append(out, v)
 	}
-	writeData(w, out)
+	return out, nil
 }
 
 func (s *Server) handleAdminFeedbackThread(w http.ResponseWriter, r *http.Request, _ core.Principal) {
@@ -275,14 +299,23 @@ func (s *Server) writeThread(w http.ResponseWriter, r *http.Request, id, userID 
 		writeErr(w, notFound(err))
 		return
 	}
+	writeJSON(w, status, map[string]any{"data": s.threadData(r.Context(), f, msgs, asAdmin)})
+}
+
+type threadData struct {
+	Thread   feedbackView          `json:"thread"`
+	Messages []feedbackMessageView `json:"messages"`
+}
+
+func (s *Server) threadData(ctx context.Context, f store.Feedback, msgs []store.FeedbackMessage, asAdmin bool) threadData {
 	v := toFeedbackView(f)
 	v.Unread = false // just read
 	if asAdmin {
 		v.ProfileID = f.UserID
-		v.ProfileName = s.profileName(r.Context(), f.UserID)
+		v.ProfileName = s.profileName(ctx, f.UserID)
 		v.AccountName = f.AccountName
 	}
-	writeJSON(w, status, map[string]any{"data": map[string]any{"thread": v, "messages": toMessageViews(msgs)}})
+	return threadData{Thread: v, Messages: toMessageViews(msgs)}
 }
 
 // profileName is who is behind a profile: the parent's own name when the

@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsIndicator, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Section, Stat } from '@/components/adminBits'
 import { useCount, useFormat } from '@/lib/adminFormat'
 import { Avatar, Banner, Chip, ConfirmDialog, CopyField } from '@/components/bits'
@@ -1098,6 +1098,7 @@ const LOG_ICONS: Record<string, LucideIcon> = {
   feedback_reply: MessageSquare,
   feedback_closed: Check,
   feedback_open: RotateCcw,
+  feedback_create: MessageSquare,
   set_subject: BookOpen,
   reset_subject: BookOpen,
   set_teacher: GraduationCap,
@@ -1316,10 +1317,13 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   )
 }
 
-/** A tab with its icon. On a phone only the open tab shows its name, so five of them always fit. */
+/**
+ * A tab with its icon. On a phone only the open tab shows its name, so five of them always fit.
+ * The open tab's background is the list's sliding indicator, so it moves along when switching.
+ */
 function AdminTab({ value, icon: Icon, label, children }: { value: string; icon: LucideIcon; label: string; children?: ReactNode }) {
   return (
-    <TabsTrigger value={value} aria-label={label} className="group/tab min-w-0 flex-none gap-1.5 px-3 data-active:flex-1 sm:flex-1 sm:px-2">
+    <TabsTrigger value={value} aria-label={label} className="group/tab z-10 min-w-0 flex-none gap-1.5 px-3 data-active:flex-1 data-active:bg-transparent data-active:shadow-none sm:flex-1 sm:px-2 dark:data-active:bg-transparent">
       <Icon className="size-4" aria-hidden="true" />
       <span className="hidden truncate group-data-active/tab:inline sm:inline">{label}</span>
       {children}
@@ -1350,7 +1354,8 @@ export default function Admin() {
         </Button>
       </header>
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
-        <TabsList className="h-11 w-full">
+        <TabsList className="relative h-11 w-full">
+          <TabsIndicator />
           <AdminTab value="overview" icon={LayoutDashboard} label={t('tabOverview')} />
           <AdminTab value="stats" icon={ChartColumn} label={t('tabStats')} />
           <AdminTab value="users" icon={Users} label={t('tabUsers')} />
@@ -1359,24 +1364,24 @@ export default function Admin() {
             {unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-watermelon px-1 text-xs font-semibold text-white tabular-nums">{unread}</span>}
           </AdminTab>
         </TabsList>
-        <TabsContent value="overview" className="grid gap-4">
+        <TabsContent value="overview" className="grid gap-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <OverviewTab />
         </TabsContent>
-        <TabsContent value="stats" className="grid gap-4">
+        <TabsContent value="stats" className="grid gap-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <StatsTab />
         </TabsContent>
-        <TabsContent value="users" className="grid gap-3">
+        <TabsContent value="users" className="grid gap-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <UsersTab />
         </TabsContent>
-        <TabsContent value="names" className="grid gap-4">
+        <TabsContent value="names" className="grid gap-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <SuggestionsSection />
           <SchoolTeachersSection />
           <GlobalSubjectsSection />
         </TabsContent>
-        <TabsContent value="feedback" className="grid gap-3">
+        <TabsContent value="feedback" className="grid gap-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <FeedbackTab open={thread} setOpen={setThread} />
         </TabsContent>
-        <TabsContent value="log" className="grid gap-3">
+        <TabsContent value="log" className="grid gap-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <LogView onFeedback={(id) => (setTab('feedback'), setThread(id))} onNames={() => setTab('names')} />
         </TabsContent>
       </Tabs>

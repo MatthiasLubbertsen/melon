@@ -142,6 +142,17 @@ func (s *Store) FeedbackOwner(ctx context.Context, id string) (userID, kind stri
 // FeedbackThread loads one thread and its messages and marks it seen by the
 // side asking. userID limits it to that profile's threads; admins pass "".
 func (s *Store) FeedbackThread(ctx context.Context, id, userID string, asAdmin bool) (Feedback, []FeedbackMessage, error) {
+	return s.feedbackThread(ctx, id, userID, asAdmin, true)
+}
+
+// PeekFeedbackThread loads a thread like FeedbackThread without marking it
+// seen, for agents reading on an admin's behalf: the admins still get to
+// see what is new themselves.
+func (s *Store) PeekFeedbackThread(ctx context.Context, id string) (Feedback, []FeedbackMessage, error) {
+	return s.feedbackThread(ctx, id, "", true, false)
+}
+
+func (s *Store) feedbackThread(ctx context.Context, id, userID string, asAdmin, markSeen bool) (Feedback, []FeedbackMessage, error) {
 	f, err := scanFeedback(s.db.QueryRowContext(ctx, `SELECT `+feedbackColumns+` FROM feedback f WHERE f.id = ? AND (? = '' OR f.user_id = ?)`, !asAdmin, asAdmin, id, userID, userID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, nil, ErrNotFound
@@ -168,7 +179,7 @@ func (s *Store) FeedbackThread(ctx context.Context, id, userID string, asAdmin b
 	if asAdmin {
 		seen = "admin_seen"
 	}
-	if len(msgs) > 0 {
+	if markSeen && len(msgs) > 0 {
 		_, err = s.db.ExecContext(ctx, `UPDATE feedback SET `+seen+` = MAX(`+seen+`, ?) WHERE id = ?`, msgs[len(msgs)-1].ID, id)
 	}
 	return f, msgs, err

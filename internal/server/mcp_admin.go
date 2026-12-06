@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -10,11 +11,16 @@ import (
 )
 
 // Admin tools for agents that debug Melon. They only exist for a credential
-// an admin opted in (and only while that profile is still an admin), and
-// they only read: showing Zermelo tokens, PINs, viewing as a user and
-// deleting stay in the browser, behind the admin's own session.
+// an admin opted in (and only while that profile is still an admin). They
+// mostly read; the one thing they write is feedback (answering, resolving
+// and filing it), which is logged. Showing Zermelo tokens, PINs, viewing as
+// a user and deleting stay in the browser, behind the admin's own session.
 
-var adminReadOnly = map[string]any{"readOnlyHint": true, "openWorldHint": false}
+var (
+	adminReadOnly  = map[string]any{"readOnlyHint": true, "openWorldHint": false}
+	adminWrites    = map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false}
+	feedbackIDProp = str("Feedback thread id (fb_...) from admin_list_feedback.")
+)
 
 var adminTools = []mcpTool{
 	{
@@ -142,4 +148,121 @@ var adminTools = []mcpTool{
 			return map[string]any{"entries": entries}, err
 		},
 	},
+	{
+		Name: "admin_list_feedback", Title: "Admin: list feedback",
+		Description: "Ideas and bug reports users sent with the feedback button, newest activity first: id, kind (idea or bug), status (open, or closed when resolved), the first message as a preview, how many messages, whether it has news the admins have not read, who sent it (profile id and name, and the account that was open) and the page it was sent from. Use admin_get_feedback for the whole thread.",
+		InputSchema: schema(nil, map[string]any{
+			"status": map[string]any{"type": "string", "enum": []string{"open", "resolved", "all"}, "description": "Which threads. Defaults to open."},
+			"limit":  map[string]any{"type": "integer", "minimum": 1, "maximum": 200, "description": "At most this many. Defaults to 50."},
+		}), Annotations: adminReadOnly,
+		run: func(ctx context.Context, s *Server, _ core.Principal, a mcpArgs) (any, error) {
+			if a.Limit <= 0 || a.Limit > 200 {
+				a.Limit = 50
+			}
+			status, err := feedbackStatusFilter(a.Status)
+			if err != nil {
+				return nil, err
+			}
+			list, err := s.adminFeedbackList(ctx, status, a.Limit)
+			return map[string]any{"feedback": list}, err
+		},
+	},
+	{
+		Name: "admin_get_feedback", Title: "Admin: get feedback thread",
+		Description: "One feedback thread with all its messages in order. fromAdmin marks the admins' answers, which the user sees as from \"Melon\". Reading it here does not mark it read for the admins.",
+		InputSchema: schema([]string{"id"}, map[string]any{"id": feedbackIDProp}),
+		Annotations: adminReadOnly,
+		run: func(ctx context.Context, s *Server, _ core.Principal, a mcpArgs) (any, error) {
+			f, msgs, err := s.Store.PeekFeedbackThread(ctx, strings.TrimSpace(a.ID))
+			if err != nil {
+				return nil, notFound(err)
+			}
+			return s.threadData(ctx, f, msgs, true), nil
+		},
+	},
+	{
+		Name: "admin_create_feedback", Title: "Admin: file feedback",
+		Description: "File a new idea or bug report as the admin this connection belongs to, for example to note a bug found while debugging. It shows up in the admin dashboard like any other feedback. Logged.",
+		InputSchema: schema([]string{"kind", "text"}, map[string]any{
+			"kind": map[string]any{"type": "string", "enum": []string{"idea", "bug"}, "description": "idea or bug."},
+			"text": str("What it is about, at most 4000 characters."),
+		}), Annotations: adminWrites,
+		run: func(ctx context.Context, s *Server, p core.Principal, a mcpArgs) (any, error) {
+			if a.Kind != "idea" && a.Kind != "bug" {
+				return nil, core.Errf(http.StatusBadRequest, "invalid_request", "kind is idea or bug.")
+			}
+			text, err := feedbackText(deref(a.Text))
+			if err != nil {
+				return nil, err
+			}
+			id, err := s.createFeedback(ctx, p, a.Kind, text, "mcp", "")
+			if err != nil {
+				return nil, err
+			}
+			s.audit(ctx, p, "feedback_create", id, "via MCP")
+			return s.peekThread(ctx, id)
+		},
+	},
+	{
+		Name: "admin_reply_feedback", Title: "Admin: answer feedback",
+		Description: "Answer in a feedback thread. The user sees it as a message from \"Melon\" the next time they open Melon (the feedback button gets a dot). Answering does not resolve the thread; use admin_resolve_feedback for that. Logged.",
+		InputSchema: schema([]string{"id", "text"}, map[string]any{
+			"id":   feedbackIDProp,
+			"text": str("The answer, at most 4000 characters. Write it in Dutch unless the user wrote in another language."),
+		}), Annotations: adminWrites,
+		run: func(ctx context.Context, s *Server, p core.Principal, a mcpArgs) (any, error) {
+			id := strings.TrimSpace(a.ID)
+			text, err := feedbackText(deref(a.Text))
+			if err != nil {
+				return nil, err
+			}
+			if err := s.Store.AddFeedbackMessage(ctx, id, p.UserID, true, text); err != nil {
+				return nil, notFound(err)
+			}
+			s.audit(ctx, p, "feedback_reply", id, "via MCP")
+			return s.peekThread(ctx, id)
+		},
+	},
+	{
+		Name: "admin_resolve_feedback", Title: "Admin: resolve feedback",
+		Description: "Mark a feedback thread as resolved (closed), or open it again with reopen. A user who answers in a resolved thread reopens it. Logged.",
+		InputSchema: schema([]string{"id"}, map[string]any{
+			"id":     feedbackIDProp,
+			"reopen": map[string]any{"type": "boolean", "description": "Open a resolved thread again instead."},
+		}), Annotations: adminWrites,
+		run: func(ctx context.Context, s *Server, p core.Principal, a mcpArgs) (any, error) {
+			id := strings.TrimSpace(a.ID)
+			status := "closed"
+			if a.Reopen {
+				status = "open"
+			}
+			if err := s.Store.SetFeedbackStatus(ctx, id, status); err != nil {
+				return nil, notFound(err)
+			}
+			s.audit(ctx, p, "feedback_"+status, id, "via MCP")
+			return s.peekThread(ctx, id)
+		},
+	},
+}
+
+// feedbackStatusFilter turns the tools' open/resolved/all into the stored
+// status, "" meaning all.
+func feedbackStatusFilter(status string) (string, error) {
+	switch status {
+	case "", "open":
+		return "open", nil
+	case "resolved", "closed":
+		return "closed", nil
+	case "all":
+		return "", nil
+	}
+	return "", core.Errf(http.StatusBadRequest, "invalid_request", "status is open, resolved or all.")
+}
+
+func (s *Server) peekThread(ctx context.Context, id string) (any, error) {
+	f, msgs, err := s.Store.PeekFeedbackThread(ctx, id)
+	if err != nil {
+		return nil, notFound(err)
+	}
+	return s.threadData(ctx, f, msgs, true), nil
 }
