@@ -1,4 +1,4 @@
-import { ArrowUpToLine, CalendarClock, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, CalendarPlus, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -22,6 +22,13 @@ export const releases: Release[] = [
     icon: ListChecks,
     nl: 'Bij een keuze-uur zie je nu uit welke lessen je kunt kiezen.',
     en: 'An elective slot now shows which lessons you can choose from.',
+  },
+  {
+    id: 'add-to-lesson',
+    date: '2026-12-06',
+    icon: CalendarPlus,
+    nl: 'Voeg een SO of afspraak toe vanuit een les, met dag, uur en vak al ingevuld.',
+    en: 'Add a quiz or appointment straight from a lesson, with day, period and subject filled in.',
   },
   {
     id: 'feedback-read-edit',
