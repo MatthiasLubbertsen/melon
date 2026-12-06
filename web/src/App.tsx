@@ -91,7 +91,8 @@ export default function App() {
                   <Route path="/oauth/authorize" element={<Consent />} />
                   <Route path="/docs" element={<Docs />} />
                   <Route path="/info" element={<Info />} />
-                  <Route path="/admin" element={<NeedsAdmin><Admin /></NeedsAdmin>} />
+                  {/* /admin/feedback/<id> opens that feedback thread. */}
+                  <Route path="/admin/*" element={<NeedsAdmin><Admin /></NeedsAdmin>} />
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
               </Suspense>

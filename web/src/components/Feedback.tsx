@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Chip } from '@/components/bits'
 import { api, type FeedbackKind, type FeedbackThread, type FeedbackSummary } from '@/lib/api'
 import { formatTime } from '@/lib/dates'
+import { linkify } from '@/lib/linkify'
 import { useI18n } from '@/lib/i18n'
 import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -55,10 +56,50 @@ export function ThreadRow({ thread: f, title, onOpen }: { thread: FeedbackSummar
 }
 
 /**
+ * How a link to another feedback thread opens: admins go to its own address,
+ * a user opens it in the dialog.
+ */
+export type OpenThread = { href: (id: string) => string } | { onOpen: (id: string) => void }
+
+/** A message's text with its web addresses and feedback links made clickable. */
+function MessageBody({ body, openThread }: { body: string; openThread?: OpenThread }) {
+  const linkClass = 'font-medium underline underline-offset-2 hover:opacity-80'
+  return (
+    <>
+      {linkify(body).map((part, i) => {
+        if (part.kind === 'text') return part.text
+        if (part.kind === 'url') {
+          return (
+            <a key={i} href={part.href} target="_blank" rel="noreferrer" className={linkClass}>
+              {part.text}
+            </a>
+          )
+        }
+        if (openThread && 'href' in openThread) {
+          return (
+            <Link key={i} to={openThread.href(part.id)} className={linkClass}>
+              {part.text}
+            </Link>
+          )
+        }
+        if (openThread) {
+          return (
+            <button key={i} type="button" onClick={() => openThread.onOpen(part.id)} className={linkClass}>
+              {part.text}
+            </button>
+          )
+        }
+        return part.text
+      })}
+    </>
+  )
+}
+
+/**
  * A thread as a chat: your own messages on the right, the other side's on the
  * left, and a box to answer. Used by the user and by the admins.
  */
-export function ThreadView({ thread, side, otherName, onSend, sending }: { thread: FeedbackThread; side: 'user' | 'admin'; otherName: string; onSend: (text: string) => Promise<unknown>; sending: boolean }) {
+export function ThreadView({ thread, side, otherName, onSend, sending, openThread }: { thread: FeedbackThread; side: 'user' | 'admin'; otherName: string; onSend: (text: string) => Promise<unknown>; sending: boolean; openThread?: OpenThread }) {
   const { t, locale } = useI18n()
   const [text, setText] = useState('')
   return (
@@ -71,7 +112,9 @@ export function ThreadView({ thread, side, otherName, onSend, sending }: { threa
               <span className={cn('px-1 text-xs text-muted-foreground', mine && 'text-right')}>
                 {mine ? t('feedbackYou') : otherName} · {new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(new Date(m.at))} {formatTime(m.at, locale)}
               </span>
-              <p className={cn('rounded-2xl px-3.5 py-2 text-sm break-words whitespace-pre-wrap', mine ? 'rounded-br-md bg-honeydew-tint text-honeydew-ink' : 'rounded-bl-md bg-muted')}>{m.body}</p>
+              <p className={cn('rounded-2xl px-3.5 py-2 text-sm break-words whitespace-pre-wrap', mine ? 'rounded-br-md bg-honeydew-tint text-honeydew-ink' : 'rounded-bl-md bg-muted')}>
+                <MessageBody body={m.body} openThread={openThread} />
+              </p>
             </li>
           )
         })}
@@ -244,8 +287,10 @@ export function FeedbackButton() {
                   <KindChip kind={thread.data.thread.kind} />
                   {thread.data.thread.status === 'closed' && <span className="text-xs text-muted-foreground">{t('feedbackClosedHint')}</span>}
                 </div>
-                <ThreadView thread={thread.data} side="user" otherName="Melon" onSend={(b) => reply.mutateAsync(b)} sending={reply.isPending} />
+                <ThreadView thread={thread.data} side="user" otherName="Melon" onSend={(b) => reply.mutateAsync(b)} sending={reply.isPending} openThread={{ onOpen: (id) => setView({ kind: 'thread', id }) }} />
               </div>
+            ) : thread.isError ? (
+              <p className="py-6 text-center text-sm text-muted-foreground">{error(thread.error)}</p>
             ) : (
               <Loader2 className="mx-auto my-6 animate-spin text-muted-foreground" />
             ))}

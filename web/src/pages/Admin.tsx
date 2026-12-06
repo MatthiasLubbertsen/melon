@@ -1,7 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, BookOpen, ChartColumn, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, LayoutDashboard, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Tags, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, BookOpen, ChartColumn, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, LayoutDashboard, Link2, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Tags, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImportPeople } from '@/components/ImportPeople'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import { Section, Stat } from '@/components/adminBits'
 import { useCount, useFormat } from '@/lib/adminFormat'
 import { Avatar, Banner, Chip, ConfirmDialog, CopyField } from '@/components/bits'
 import { KindChip, NewFeedbackForm, ThreadRow, ThreadView } from '@/components/Feedback'
+import { feedbackPermalink } from '@/lib/linkify'
 import { PinInput } from '@/components/SignInForm'
 import { api, type AdminAccount, type AdminOverview, type Planner, type AdminProfile, type AdminSubject, type FeedbackSummary, type FeedbackThread, type LogEntry, type Suggestion, type UsageChannel } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
@@ -1287,7 +1288,12 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
         }}
       >
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-          {!th ? (
+          {thread.isError ? (
+            <DialogHeader>
+              <DialogTitle>{t('tabFeedback')}</DialogTitle>
+              <DialogDescription>{error(thread.error)}</DialogDescription>
+            </DialogHeader>
+          ) : !th || th.thread.id !== open ? (
             <Loader2 className="mx-auto my-6 animate-spin text-muted-foreground" />
           ) : (
             <div className="grid min-w-0 gap-3">
@@ -1302,8 +1308,23 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
                   {th.thread.page && <> · {t('feedbackPage', { page: th.thread.page })}</>}
                 </DialogDescription>
               </DialogHeader>
-              <ThreadView thread={th} side="admin" otherName={th.thread.profileName || '?'} onSend={(b) => reply.mutateAsync(b)} sending={reply.isPending} />
-              <div className="flex justify-end border-t pt-3">
+              <ThreadView thread={th} side="admin" otherName={th.thread.profileName || '?'} onSend={(b) => reply.mutateAsync(b)} sending={reply.isPending} openThread={{ href: (id) => `/admin/feedback/${id}` }} />
+              <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
+                <Button
+                  variant="outline"
+                  className="h-10"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(feedbackPermalink(th.thread.id))
+                      toast.success(t('feedbackLinkCopied'))
+                    } catch {
+                      toast.error(t('feedbackLinkCopyFailed'))
+                    }
+                  }}
+                >
+                  <Link2 />
+                  {t('feedbackCopyLink')}
+                </Button>
                 <Button variant="outline" className="h-10" disabled={setThreadStatus.isPending} onClick={() => setThreadStatus.mutate(th.thread.status === 'open' ? 'closed' : 'open')}>
                   {th.thread.status === 'open' ? <Check /> : <RotateCcw />}
                   {t(th.thread.status === 'open' ? 'feedbackCloseAction' : 'feedbackReopen')}
@@ -1335,8 +1356,20 @@ export default function Admin() {
   const { t } = useI18n()
   const { session } = useSession()
   const [params] = useSearchParams()
-  const [tab, setTab] = useState(params.get('tab') === 'feedback' ? 'feedback' : 'overview')
-  const [thread, setThread] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const location = useLocation()
+  // /admin/feedback/<id> opens that thread, so a thread has a link to share.
+  const thread = /^feedback\/(fb_[a-z0-9]+)\/?$/.exec(useParams()['*'] ?? '')?.[1] ?? null
+  const [tab, setTab] = useState(thread || params.get('tab') === 'feedback' ? 'feedback' : 'overview')
+  useEffect(() => {
+    if (thread) setTab('feedback')
+  }, [thread])
+  const setThread = (id: string | null) => {
+    if (id) navigate(`/admin/feedback/${id}`, { state: { fromDashboard: true } })
+    // Back where we came from when the thread was opened here; a link opened fresh goes to the list.
+    else if ((location.state as { fromDashboard?: boolean } | null)?.fromDashboard) navigate(-1)
+    else navigate('/admin?tab=feedback', { replace: true })
+  }
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: () => api.admin.overview(), enabled: session.admin })
   const unread = overview.data?.unreadFeedback ?? 0
   if (!session.admin) return null
