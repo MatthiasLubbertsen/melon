@@ -1,4 +1,4 @@
-import { ArrowUpToLine, CalendarClock, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, NotebookPen, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,13 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'feedback-read-edit',
+    date: '2026-12-06',
+    icon: CheckCheck,
+    nl: 'In je feedback zie je nu wanneer we je bericht lazen, en kun je berichten bewerken.',
+    en: 'Your feedback now shows when we read your message, and you can edit messages.',
+  },
   {
     id: 'works-offline',
     date: '2026-12-05',

@@ -385,6 +385,75 @@ async function main() {
     await context.close()
   }
 
+  // The feedback chat, both sides: a long link wraps, quick messages group,
+  // a thread has its own address, read receipts, and editing and deleting.
+  // CI makes the demo parent an admin.
+  for (const theme of ['light', 'dark']) {
+    console.log(`feedback chat, ${theme}`)
+    const student = await session({ viewport: phone, theme })
+    await student.page.goto(BASE)
+    await student.page.locator('#school').fill('demo')
+    await student.page.locator('#secret').fill('123456789012')
+    await student.page.getByRole('button', { name: 'Koppelen' }).click()
+    await student.page.locator('[data-status]:visible').first().waitFor()
+    await student.page.getByRole('button', { name: /Ideeën en bugs/ }).click()
+    const newButton = student.page.getByRole('button', { name: 'Nieuw bericht' })
+    if (await newButton.isVisible()) await newButton.click()
+    await student.page.getByRole('radio', { name: 'Bug' }).click()
+    await student.page.getByRole('textbox', { name: 'Nieuw bericht' }).fill('Mijn rooster laadt niet op maandag. Zie https://hackclub.slack.com/archives/C0ABCDEF123/p1733480000123456?thread_ts=1733480000.123456&cid=C0ABCDEF123')
+    await student.page.getByRole('button', { name: 'Versturen' }).click()
+    const reply = student.page.getByRole('textbox', { name: 'Antwoord' })
+    await reply.waitFor()
+    await reply.fill('Het gebeurt ook in de weekweergave.')
+    await student.page.getByRole('button', { name: 'Versturen' }).click()
+    await student.page.getByText('Het gebeurt ook').waitFor()
+    await student.shot(`50-feedback-user-sent-${theme}`)
+    const id = await student.page.evaluate(() => fetch('/api/app/feedback').then((r) => r.json()).then((b) => b.data[0].id))
+
+    // The admin opens the thread's own address on a fresh page.
+    const admin = await session({ viewport: phone, theme })
+    await admin.page.goto(BASE)
+    await admin.page.locator('#school').fill('demo')
+    await admin.page.locator('#secret').fill('ouder')
+    await admin.page.getByRole('button', { name: 'Koppelen' }).click()
+    await admin.page.locator('[data-status]:visible').first().waitFor()
+    await admin.page.goto(`${BASE}/admin/feedback/${id}`)
+    await admin.page.getByText('Het gebeurt ook').waitFor()
+    await admin.page.getByRole('textbox', { name: 'Antwoord' }).fill(`Dank je! Lijkt op ${id}, we kijken ernaar.`)
+    await admin.page.getByRole('button', { name: 'Versturen' }).click()
+    await admin.page.getByText('Dank je!').waitFor()
+    await admin.shot(`51-feedback-admin-permalink-${theme}`)
+    if (!admin.page.url().endsWith(`/admin/feedback/${id}`)) throw new Error(`thread address: ${admin.page.url()}`)
+    await admin.page.keyboard.press('Escape')
+    await admin.page.getByRole('tab', { name: /Feedback/, selected: true }).waitFor()
+    if (new URL(admin.page.url()).pathname !== '/admin') throw new Error(`closing the thread left ${admin.page.url()}`)
+
+    // The student sees the answer and two ticks: the admin read their messages.
+    await student.page.reload()
+    await student.page.locator('[data-status]:visible').first().waitFor()
+    await student.page.getByRole('button', { name: /Ideeën en bugs/ }).click()
+    await student.page.getByRole('button', { name: /Mijn rooster laadt niet/ }).click()
+    await student.page.getByText('Dank je!').waitFor()
+    await student.page.getByRole('img', { name: /^Gelezen/ }).first().waitFor()
+    // Edit the second message.
+    const second = student.page.getByRole('listitem').filter({ hasText: 'Het gebeurt ook' })
+    await second.getByRole('button', { name: 'Opties voor dit bericht' }).click()
+    await student.page.getByRole('menuitem', { name: 'Bewerken' }).click()
+    await student.page.getByRole('textbox', { name: 'Bewerken' }).fill('Het gebeurt ook in de weekweergave, op mijn telefoon.')
+    await student.page.getByRole('button', { name: 'Opslaan' }).click()
+    await student.page.getByText('(bewerkt)').waitFor()
+    await student.shot(`52-feedback-user-read-edited-${theme}`)
+    // Deleting the first message asks first, since the whole thread goes.
+    const first = student.page.getByRole('listitem').filter({ hasText: 'Mijn rooster laadt niet' })
+    await first.getByRole('button', { name: 'Opties voor dit bericht' }).click()
+    await student.page.getByRole('menuitem', { name: 'Verwijderen' }).click()
+    await student.page.getByRole('heading', { name: 'Hele gesprek verwijderen?' }).waitFor()
+    await student.shot(`53-feedback-delete-thread-${theme}`)
+    await student.page.getByRole('button', { name: 'Annuleren' }).click()
+    await admin.context.close()
+    await student.context.close()
+  }
+
   // Release notes: a profile that last saw an older note gets everything
   // since, once. A new profile (like the demo) starts caught up, so the
   // screenshots rewind it first. Light shows a long catch-up, dark a single note.

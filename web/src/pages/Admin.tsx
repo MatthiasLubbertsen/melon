@@ -1,7 +1,7 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, BookOpen, ChartColumn, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, LayoutDashboard, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Tags, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, BookOpen, ChartColumn, Check, ChevronRight, Eye, GraduationCap, History, KeyRound, LayoutDashboard, Link2, Loader2, LockOpen, LogOut, MessageSquare, Plus, RotateCcw, Search, ShieldCheck, Stethoscope, Tags, Trash2, TriangleAlert, Users, Wrench, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ImportPeople } from '@/components/ImportPeople'
 import { Button } from '@/components/ui/button'
@@ -9,11 +9,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Tabs, TabsContent, TabsIndicator, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Section, Stat } from '@/components/adminBits'
 import { useCount, useFormat } from '@/lib/adminFormat'
 import { Avatar, Banner, Chip, ConfirmDialog, CopyField } from '@/components/bits'
 import { KindChip, NewFeedbackForm, ThreadRow, ThreadView } from '@/components/Feedback'
+import { feedbackPermalink } from '@/lib/linkify'
 import { PinInput } from '@/components/SignInForm'
 import { api, type AdminAccount, type AdminOverview, type Planner, type AdminProfile, type AdminSubject, type FeedbackSummary, type FeedbackThread, type LogEntry, type Suggestion, type UsageChannel } from '@/lib/api'
 import { useDebounced } from '@/lib/hooks'
@@ -1098,6 +1099,9 @@ const LOG_ICONS: Record<string, LucideIcon> = {
   feedback_reply: MessageSquare,
   feedback_closed: Check,
   feedback_open: RotateCcw,
+  feedback_create: MessageSquare,
+  feedback_delete_message: Trash2,
+  feedback_delete: Trash2,
   set_subject: BookOpen,
   reset_subject: BookOpen,
   set_teacher: GraduationCap,
@@ -1232,7 +1236,7 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   const [status, setStatus] = useState<'open' | 'closed' | undefined>('open')
   const [writing, setWriting] = useState(false)
   const list = useQuery({ queryKey: ['admin', 'feedback', status], queryFn: () => api.admin.feedback(status), refetchInterval: 60_000, placeholderData: (prev) => prev })
-  const thread = useQuery({ queryKey: ['admin', 'feedback', 'thread', open], queryFn: () => api.admin.feedbackThread(open!), enabled: open !== null })
+  const thread = useQuery({ queryKey: ['admin', 'feedback', 'thread', open], queryFn: () => api.admin.feedbackThread(open!), enabled: open !== null, refetchInterval: 30_000 })
   const done = (th: FeedbackThread) => {
     qc.setQueryData(['admin', 'feedback', 'thread', th.thread.id], th)
     qc.invalidateQueries({ queryKey: ['admin', 'feedback'] })
@@ -1240,6 +1244,19 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   }
   const reply = useMutation({ mutationFn: (text: string) => api.admin.feedbackReply(open!, text), onSuccess: done, onError: (e) => toast.error(error(e)) })
   const setThreadStatus = useMutation({ mutationFn: (s: 'open' | 'closed') => api.admin.feedbackStatus(open!, s), onSuccess: done, onError: (e) => toast.error(error(e)) })
+  const edit = useMutation({ mutationFn: ({ msg, text }: { msg: number; text: string }) => api.admin.feedbackEdit(open!, msg, text), onSuccess: done, onError: (e) => toast.error(error(e)) })
+  const remove = useMutation({
+    mutationFn: (msg: number) => api.admin.feedbackRemove(open!, msg),
+    onSuccess: (res) => {
+      if ('deleted' in res) {
+        toast.success(t('feedbackThreadDeleted'))
+        setOpen(null)
+        qc.invalidateQueries({ queryKey: ['admin', 'feedback'] })
+        qc.invalidateQueries({ queryKey: ['admin', 'overview'] })
+      } else done(res)
+    },
+    onError: (e) => toast.error(error(e)),
+  })
   // Reading a thread marks it read; the list and the tab badge follow.
   const th = thread.data
   return (
@@ -1286,7 +1303,12 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
         }}
       >
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-          {!th ? (
+          {thread.isError ? (
+            <DialogHeader>
+              <DialogTitle>{t('tabFeedback')}</DialogTitle>
+              <DialogDescription>{error(thread.error)}</DialogDescription>
+            </DialogHeader>
+          ) : !th || th.thread.id !== open ? (
             <Loader2 className="mx-auto my-6 animate-spin text-muted-foreground" />
           ) : (
             <div className="grid min-w-0 gap-3">
@@ -1301,8 +1323,27 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
                   {th.thread.page && <> · {t('feedbackPage', { page: th.thread.page })}</>}
                 </DialogDescription>
               </DialogHeader>
-              <ThreadView thread={th} side="admin" otherName={th.thread.profileName || '?'} onSend={(b) => reply.mutateAsync(b)} sending={reply.isPending} />
-              <div className="flex justify-end border-t pt-3">
+              <ThreadView thread={th} side="admin" otherName={th.thread.profileName || '?'} onSend={(b) => reply.mutateAsync(b)} sending={reply.isPending}
+                onEdit={(msg, text) => edit.mutateAsync({ msg, text })}
+                onDelete={(msg) => remove.mutateAsync(msg)}
+                openThread={{ href: (id) => `/admin/feedback/${id}` }}
+              />
+              <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
+                <Button
+                  variant="outline"
+                  className="h-10"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(feedbackPermalink(th.thread.id))
+                      toast.success(t('feedbackLinkCopied'))
+                    } catch {
+                      toast.error(t('feedbackLinkCopyFailed'))
+                    }
+                  }}
+                >
+                  <Link2 />
+                  {t('feedbackCopyLink')}
+                </Button>
                 <Button variant="outline" className="h-10" disabled={setThreadStatus.isPending} onClick={() => setThreadStatus.mutate(th.thread.status === 'open' ? 'closed' : 'open')}>
                   {th.thread.status === 'open' ? <Check /> : <RotateCcw />}
                   {t(th.thread.status === 'open' ? 'feedbackCloseAction' : 'feedbackReopen')}
@@ -1316,10 +1357,13 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   )
 }
 
-/** A tab with its icon. On a phone only the open tab shows its name, so five of them always fit. */
+/**
+ * A tab with its icon. On a phone only the open tab shows its name, so five of them always fit.
+ * The open tab's background is the list's sliding indicator, so it moves along when switching.
+ */
 function AdminTab({ value, icon: Icon, label, children }: { value: string; icon: LucideIcon; label: string; children?: ReactNode }) {
   return (
-    <TabsTrigger value={value} aria-label={label} className="group/tab min-w-0 flex-none gap-1.5 px-3 data-active:flex-1 sm:flex-1 sm:px-2">
+    <TabsTrigger value={value} aria-label={label} className="group/tab z-10 min-w-0 flex-none gap-1.5 px-3 data-active:flex-1 data-active:bg-transparent data-active:shadow-none sm:flex-1 sm:px-2 dark:data-active:bg-transparent">
       <Icon className="size-4" aria-hidden="true" />
       <span className="hidden truncate group-data-active/tab:inline sm:inline">{label}</span>
       {children}
@@ -1331,8 +1375,20 @@ export default function Admin() {
   const { t } = useI18n()
   const { session } = useSession()
   const [params] = useSearchParams()
-  const [tab, setTab] = useState(params.get('tab') === 'feedback' ? 'feedback' : 'overview')
-  const [thread, setThread] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const location = useLocation()
+  // /admin/feedback/<id> opens that thread, so a thread has a link to share.
+  const thread = /^feedback\/(fb_[a-z0-9]+)\/?$/.exec(useParams()['*'] ?? '')?.[1] ?? null
+  const [tab, setTab] = useState(thread || params.get('tab') === 'feedback' ? 'feedback' : 'overview')
+  useEffect(() => {
+    if (thread) setTab('feedback')
+  }, [thread])
+  const setThread = (id: string | null) => {
+    if (id) navigate(`/admin/feedback/${id}`, { state: { fromDashboard: true } })
+    // Back where we came from when the thread was opened here; a link opened fresh goes to the list.
+    else if ((location.state as { fromDashboard?: boolean } | null)?.fromDashboard) navigate(-1)
+    else navigate('/admin?tab=feedback', { replace: true })
+  }
   const overview = useQuery({ queryKey: ['admin', 'overview'], queryFn: () => api.admin.overview(), enabled: session.admin })
   const unread = overview.data?.unreadFeedback ?? 0
   if (!session.admin) return null
@@ -1350,7 +1406,8 @@ export default function Admin() {
         </Button>
       </header>
       <Tabs value={tab} onValueChange={(v) => setTab(String(v))} className="gap-4">
-        <TabsList className="h-11 w-full">
+        <TabsList className="relative h-11 w-full">
+          <TabsIndicator />
           <AdminTab value="overview" icon={LayoutDashboard} label={t('tabOverview')} />
           <AdminTab value="stats" icon={ChartColumn} label={t('tabStats')} />
           <AdminTab value="users" icon={Users} label={t('tabUsers')} />
@@ -1359,24 +1416,24 @@ export default function Admin() {
             {unread > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-watermelon px-1 text-xs font-semibold text-white tabular-nums">{unread}</span>}
           </AdminTab>
         </TabsList>
-        <TabsContent value="overview" className="grid gap-4">
+        <TabsContent value="overview" className="grid gap-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <OverviewTab />
         </TabsContent>
-        <TabsContent value="stats" className="grid gap-4">
+        <TabsContent value="stats" className="grid gap-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <StatsTab />
         </TabsContent>
-        <TabsContent value="users" className="grid gap-3">
+        <TabsContent value="users" className="grid gap-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <UsersTab />
         </TabsContent>
-        <TabsContent value="names" className="grid gap-4">
+        <TabsContent value="names" className="grid gap-4 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <SuggestionsSection />
           <SchoolTeachersSection />
           <GlobalSubjectsSection />
         </TabsContent>
-        <TabsContent value="feedback" className="grid gap-3">
+        <TabsContent value="feedback" className="grid gap-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <FeedbackTab open={thread} setOpen={setThread} />
         </TabsContent>
-        <TabsContent value="log" className="grid gap-3">
+        <TabsContent value="log" className="grid gap-3 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 motion-reduce:animate-none">
           <LogView onFeedback={(id) => (setTab('feedback'), setThread(id))} onNames={() => setTab('names')} />
         </TabsContent>
       </Tabs>

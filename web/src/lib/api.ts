@@ -224,8 +224,21 @@ export type FeedbackSummary = {
   /** The linked account that was open when it was sent. */
   accountName?: string
 }
-export type FeedbackMessage = { id: number; fromAdmin: boolean; body: string; at: string }
-export type FeedbackThread = { thread: FeedbackSummary; messages: FeedbackMessage[] }
+export type FeedbackMessage = {
+  id: number
+  fromAdmin: boolean
+  body: string
+  at: string
+  /** When the text was last changed; absent when never. */
+  editedAt?: string
+  /** Written by the one asking, who may edit it. */
+  mine: boolean
+}
+/** How far one side has read: the last message it saw, and when it last opened the thread. */
+export type ReadReceipt = { lastMessage: number; at: string | null }
+export type FeedbackThread = { thread: FeedbackSummary; messages: FeedbackMessage[]; read: { user: ReadReceipt; admin: ReadReceipt } }
+/** What deleting a message answers: the rest of the thread, or deleted when it was the first message and took the thread with it. */
+export type FeedbackAfterDelete = FeedbackThread | { deleted: true }
 export type AdminAccount = Account & { calendar: boolean; createdAt: string; tokenExpires: string | null }
 export type AdminProfile = { id: string; createdAt: string; lastSeenAt: string | null; login: Login | null; accounts: AdminAccount[]; keys: number; admin: boolean; self: boolean; pin: boolean }
 export type AdminProfileDetail = {
@@ -387,6 +400,8 @@ export const api = {
     get: (id: string) => data(request<FeedbackThread>('GET', `/api/app/feedback/${id}`)),
     create: (kind: FeedbackKind, text: string, page: string, account?: string) => data(request<FeedbackThread>('POST', '/api/app/feedback', { kind, text, page, account })),
     reply: (id: string, text: string) => data(request<FeedbackThread>('POST', `/api/app/feedback/${id}/messages`, { text })),
+    edit: (id: string, msg: number, text: string) => data(request<FeedbackThread>('PATCH', `/api/app/feedback/${id}/messages/${msg}`, { text })),
+    remove: (id: string, msg: number) => data(request<FeedbackAfterDelete>('DELETE', `/api/app/feedback/${id}/messages/${msg}`)),
   },
 
   admin: {
@@ -397,6 +412,8 @@ export const api = {
     feedback: (status?: 'open' | 'closed') => data(request<FeedbackSummary[]>('GET', `/api/app/admin/feedback${qs({ status })}`)),
     feedbackThread: (id: string) => data(request<FeedbackThread>('GET', `/api/app/admin/feedback/${id}`)),
     feedbackReply: (id: string, text: string) => data(request<FeedbackThread>('POST', `/api/app/admin/feedback/${id}/messages`, { text })),
+    feedbackEdit: (id: string, msg: number, text: string) => data(request<FeedbackThread>('PATCH', `/api/app/admin/feedback/${id}/messages/${msg}`, { text })),
+    feedbackRemove: (id: string, msg: number) => data(request<FeedbackAfterDelete>('DELETE', `/api/app/admin/feedback/${id}/messages/${msg}`)),
     feedbackStatus: (id: string, status: 'open' | 'closed') => data(request<FeedbackThread>('PUT', `/api/app/admin/feedback/${id}`, { status })),
     profiles: (q: string, pin?: 'yes' | 'no') => data(request<AdminProfile[]>('GET', `/api/app/admin/profiles${qs({ q, pin })}`)),
     profile: (id: string) => data(request<AdminProfileDetail>('GET', `/api/app/admin/profiles/${id}`)),
