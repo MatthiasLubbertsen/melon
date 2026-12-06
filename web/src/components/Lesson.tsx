@@ -236,6 +236,8 @@ export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; 
         cancelled && 'border-watermelon/50',
         changed && 'border-cantaloupe/60',
         isNow && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
+        // Without a coloured edge the title sits as close to the border as it does to the edge on the other cards.
+        inRail(lesson) && !(cancelled || changed || isNow) && 'md:pl-2',
       )}
     >
       {/* The coloured edge makes changes visible while scrolling. */}
