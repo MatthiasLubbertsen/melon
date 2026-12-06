@@ -603,7 +603,8 @@ export function Schedule() {
             </div>
           </div>
           {/* Desktop day headers live in the sticky header, so the days stay visible while scrolling the week. */}
-          <div aria-hidden="true" className="hidden gap-3 pt-1 pb-2 md:grid md:grid-flow-col md:auto-cols-fr">
+          <div aria-hidden="true" style={{ '--cols': days.length } as CSSProperties} className="hidden gap-3 pt-1 pb-2 md:grid md:grid-cols-[3.25rem_repeat(var(--cols),minmax(0,1fr))]">
+            <span />
             {days.map((d) => (
               <div key={d} className={cn('flex min-w-0 items-baseline gap-1.5 rounded-lg px-2 py-1 text-sm font-medium', d === todayStr && 'bg-primary text-primary-foreground')}>
                 <span className="first-letter:uppercase">{formatDay(d, locale, { weekday: 'short' })}</span>

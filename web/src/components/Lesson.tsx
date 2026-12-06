@@ -237,7 +237,7 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   return (
     <>
     {usual && !standard && (
-      <span className={cn('lesson-time absolute right-2.5 bottom-1.5 hidden text-[0.7rem] leading-none tabular-nums md:block', moved ? changedInk : 'text-muted-foreground')}>
+      <span className={cn('lesson-time absolute right-4 bottom-2.5 hidden text-xs leading-none font-semibold tabular-nums md:block', moved ? 'text-cantaloupe-ink' : 'text-foreground/70')}>
         {formatTime(lesson.start, locale)}–{formatTime(last.end, locale)}
       </span>
     )}
