@@ -131,14 +131,16 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
   const cancelled = lesson.status === 'cancelled'
   const shown = lessonTitle(lesson, t)
   const long = shown.split(/\s+/).some((w) => w.length >= LONG_WORD)
+  // A very long name ("Culturele en kunstzinnige vorming") is set smaller and may take a third line on the week grid, where the card has the room.
+  const veryLong = shown.length >= 24
   const icon = 'mt-[0.2em] size-[1em] shrink-0'
   const quiz = isSO(lesson) ? lesson : so?.[0]
   // The word next to the icon, unless the title already starts with it ("Toets wiskunde").
   const words = [lesson.type === 'exam' ? t('type_exam') : '', quiz ? quiz.label || t('detention') : ''].filter((w) => w && !shown.toLowerCase().startsWith(w.toLowerCase()))
   return (
-    // The i sits in the corner of the card (see InfoMark), so the line keeps room for it. When the icons and
-    // their word leave too little room for the title, the title moves to the line below instead of breaking.
-    <span className={cn('flex min-w-0 flex-wrap items-start gap-x-1.5 leading-snug font-medium', hasRemark(lesson) && 'pr-5', size)}>
+    // The i sits in the corner of the card (see InfoMark), so the line keeps room for it. When an icon's word
+    // (TOETS) leaves too little room for the title, the title moves to the line below instead of breaking.
+    <span className={cn('flex min-w-0 items-start gap-x-1.5 leading-snug font-medium', words.length > 0 && 'flex-wrap', hasRemark(lesson) && 'pr-5', size)}>
       <span className="flex shrink-0 items-start gap-1.5 empty:hidden">
         {lesson.type === 'detention' && !quiz && <Hourglass role="img" aria-label={lesson.label || t('detention')} className={cn(icon, 'text-cantaloupe-ink')} />}
         {cancelled && <Ban role="img" aria-label={t('cancelled')} className={cn(icon, 'text-watermelon-ink')} />}
@@ -147,7 +149,7 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
         {words.length > 0 && <span className="mt-[0.2rem] text-xs leading-snug font-semibold tracking-wide text-honeydew-ink uppercase">{words.join(' · ')}</span>}
         {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
       </span>
-      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] md:line-clamp-2 md:whitespace-normal', long && 'md:text-[0.85rem]', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
+      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] md:whitespace-normal', veryLong ? 'md:line-clamp-3 md:text-[0.8rem]' : 'md:line-clamp-2', long && !veryLong && 'md:text-[0.85rem]', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
     </span>
   )
 }
