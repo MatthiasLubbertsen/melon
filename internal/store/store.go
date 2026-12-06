@@ -146,6 +146,8 @@ var columns = []struct{ table, name, ddl string }{
 	// The name on the linked account that was open when feedback was sent,
 	// so a parent's report says which child it is about.
 	{"feedback", "account_name", "TEXT NOT NULL DEFAULT ''"},
+	// When a feedback message was last edited; NULL when never.
+	{"feedback_messages", "edited_at", "INTEGER"},
 	// What kind of appointment a detention is: Nakomen, SO, Herkansing, ...
 	{"detentions", "label", "TEXT NOT NULL DEFAULT ''"},
 	// How a visit was opened: "app" (an installed web app, a PWA) or "browser".

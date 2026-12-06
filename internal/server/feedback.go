@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,10 +41,13 @@ type feedbackView struct {
 }
 
 type feedbackMessageView struct {
-	ID        int64     `json:"id"`
-	FromAdmin bool      `json:"fromAdmin"`
-	Body      string    `json:"body"`
-	At        time.Time `json:"at"`
+	ID        int64      `json:"id"`
+	FromAdmin bool       `json:"fromAdmin"`
+	Body      string     `json:"body"`
+	At        time.Time  `json:"at"`
+	EditedAt  *time.Time `json:"editedAt,omitempty"`
+	// Mine is set on messages the one asking wrote, which they may edit.
+	Mine bool `json:"mine"`
 }
 
 func toFeedbackView(f store.Feedback) feedbackView {
@@ -57,11 +61,19 @@ func toFeedbackView(f store.Feedback) feedbackView {
 	}
 }
 
-func toMessageViews(msgs []store.FeedbackMessage) []feedbackMessageView {
+// toMessageViews shows messages to viewer: the profile asking, an admin
+// when asAdmin.
+func toMessageViews(msgs []store.FeedbackMessage, viewer string, asAdmin bool) []feedbackMessageView {
 	out := []feedbackMessageView{}
 	for _, m := range msgs {
 		// Which admin answered stays private; the user hears from "Melon".
-		out = append(out, feedbackMessageView{ID: m.ID, FromAdmin: m.FromAdmin, Body: m.Body, At: time.Unix(m.At, 0).UTC()})
+		v := feedbackMessageView{ID: m.ID, FromAdmin: m.FromAdmin, Body: m.Body, At: time.Unix(m.At, 0).UTC()}
+		if m.EditedAt != 0 {
+			e := time.Unix(m.EditedAt, 0).UTC()
+			v.EditedAt = &e
+		}
+		v.Mine = m.FromAdmin == asAdmin && (!asAdmin || m.Author == viewer)
+		out = append(out, v)
 	}
 	return out
 }
@@ -94,6 +106,12 @@ func (s *Server) feedbackRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/app/admin/feedback/{id}", s.adminOnly(s.handleAdminFeedbackThread))
 	mux.HandleFunc("POST /api/app/admin/feedback/{id}/messages", s.adminOnly(s.handleAdminFeedbackReply))
 	mux.HandleFunc("PUT /api/app/admin/feedback/{id}", s.adminOnly(s.handleAdminFeedbackStatus))
+	// Editing and deleting messages: users their own, admins their own
+	// answers, and admins may delete any message.
+	mux.HandleFunc("PATCH /api/app/feedback/{id}/messages/{msg}", s.sessionOnly(s.handleMyFeedbackEdit))
+	mux.HandleFunc("DELETE /api/app/feedback/{id}/messages/{msg}", s.sessionOnly(s.handleMyFeedbackDelete))
+	mux.HandleFunc("PATCH /api/app/admin/feedback/{id}/messages/{msg}", s.adminOnly(s.handleAdminFeedbackEdit))
+	mux.HandleFunc("DELETE /api/app/admin/feedback/{id}/messages/{msg}", s.adminOnly(s.handleAdminFeedbackDelete))
 }
 
 // ---- the user's side ----
@@ -269,6 +287,107 @@ func (s *Server) handleAdminFeedbackStatus(w http.ResponseWriter, r *http.Reques
 	s.writeThread(w, r, id, "", true, http.StatusOK)
 }
 
+// ---- editing and deleting messages ----
+
+// feedbackMessage finds the message in the path. mayChange says whether the
+// one asking may change it; when not, the message does not exist for them,
+// like someone else's thread.
+func (s *Server) feedbackMessage(w http.ResponseWriter, r *http.Request, mayChange func(m store.FeedbackMessage, threadUser string) bool) (id string, msg int64, first, ok bool) {
+	id = r.PathValue("id")
+	msg, err := strconv.ParseInt(r.PathValue("msg"), 10, 64)
+	if err != nil {
+		writeErr(w, core.ErrNotFound)
+		return id, 0, false, false
+	}
+	m, threadUser, first, err := s.Store.FeedbackMessageInfo(r.Context(), id, msg)
+	if err == nil && !mayChange(m, threadUser) {
+		err = store.ErrNotFound
+	}
+	if err != nil {
+		writeErr(w, notFound(err))
+		return id, msg, false, false
+	}
+	return id, msg, first, true
+}
+
+func (s *Server) editFeedbackMessage(w http.ResponseWriter, r *http.Request, id string, msg int64) bool {
+	var body struct {
+		Text string `json:"text"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, err)
+		return false
+	}
+	text, err := feedbackText(body.Text)
+	if err != nil {
+		writeErr(w, err)
+		return false
+	}
+	if err := s.Store.EditFeedbackMessage(r.Context(), id, msg, text); err != nil {
+		writeErr(w, notFound(err))
+		return false
+	}
+	return true
+}
+
+// deleteFeedbackMessage deletes the message, and answers with what is left
+// of the thread, or with deleted: true when it was the first message and the
+// thread went with it.
+func (s *Server) deleteFeedbackMessage(w http.ResponseWriter, r *http.Request, id string, msg int64, userID string, asAdmin bool) (threadDeleted, ok bool) {
+	threadDeleted, err := s.Store.DeleteFeedbackMessage(r.Context(), id, msg)
+	if err != nil {
+		writeErr(w, notFound(err))
+		return false, false
+	}
+	if threadDeleted {
+		writeData(w, map[string]any{"deleted": true})
+	} else {
+		s.writeThread(w, r, id, userID, asAdmin, http.StatusOK)
+	}
+	return threadDeleted, true
+}
+
+func (s *Server) handleMyFeedbackEdit(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	if !s.notWhileViewingAs(w, r) {
+		return
+	}
+	id, msg, _, ok := s.feedbackMessage(w, r, func(m store.FeedbackMessage, threadUser string) bool { return threadUser == p.UserID && !m.FromAdmin })
+	if ok && s.editFeedbackMessage(w, r, id, msg) {
+		s.writeThread(w, r, id, p.UserID, false, http.StatusOK)
+	}
+}
+
+func (s *Server) handleMyFeedbackDelete(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	if !s.notWhileViewingAs(w, r) {
+		return
+	}
+	id, msg, _, ok := s.feedbackMessage(w, r, func(m store.FeedbackMessage, threadUser string) bool { return threadUser == p.UserID && !m.FromAdmin })
+	if ok {
+		s.deleteFeedbackMessage(w, r, id, msg, p.UserID, false)
+	}
+}
+
+func (s *Server) handleAdminFeedbackEdit(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	id, msg, _, ok := s.feedbackMessage(w, r, func(m store.FeedbackMessage, _ string) bool { return m.FromAdmin && m.Author == p.UserID })
+	if ok && s.editFeedbackMessage(w, r, id, msg) {
+		s.writeThread(w, r, id, "", true, http.StatusOK)
+	}
+}
+
+func (s *Server) handleAdminFeedbackDelete(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	id, msg, _, ok := s.feedbackMessage(w, r, func(store.FeedbackMessage, string) bool { return true })
+	if !ok {
+		return
+	}
+	if threadDeleted, ok := s.deleteFeedbackMessage(w, r, id, msg, "", true); ok {
+		action := "feedback_delete_message"
+		if threadDeleted {
+			action = "feedback_delete"
+		}
+		s.audit(r.Context(), p, action, id, "")
+	}
+}
+
 // ---- shared ----
 
 func (s *Server) reply(w http.ResponseWriter, r *http.Request, id, author string, fromAdmin bool) bool {
@@ -299,7 +418,11 @@ func (s *Server) writeThread(w http.ResponseWriter, r *http.Request, id, userID 
 		writeErr(w, notFound(err))
 		return
 	}
-	writeJSON(w, status, map[string]any{"data": s.threadData(r.Context(), f, msgs, asAdmin)})
+	viewer := userID
+	if asAdmin {
+		viewer, _ = s.sessionInfo(r)
+	}
+	writeJSON(w, status, map[string]any{"data": s.threadData(r.Context(), f, msgs, viewer, asAdmin)})
 }
 
 type threadData struct {
@@ -307,7 +430,7 @@ type threadData struct {
 	Messages []feedbackMessageView `json:"messages"`
 }
 
-func (s *Server) threadData(ctx context.Context, f store.Feedback, msgs []store.FeedbackMessage, asAdmin bool) threadData {
+func (s *Server) threadData(ctx context.Context, f store.Feedback, msgs []store.FeedbackMessage, viewer string, asAdmin bool) threadData {
 	v := toFeedbackView(f)
 	v.Unread = false // just read
 	if asAdmin {
@@ -315,7 +438,7 @@ func (s *Server) threadData(ctx context.Context, f store.Feedback, msgs []store.
 		v.ProfileName = s.profileName(ctx, f.UserID)
 		v.AccountName = f.AccountName
 	}
-	return threadData{Thread: v, Messages: toMessageViews(msgs)}
+	return threadData{Thread: v, Messages: toMessageViews(msgs, viewer, asAdmin)}
 }
 
 // profileName is who is behind a profile: the parent's own name when the

@@ -172,12 +172,12 @@ var adminTools = []mcpTool{
 		Description: "One feedback thread with all its messages in order. fromAdmin marks the admins' answers, which the user sees as from \"Melon\". Reading it here does not mark it read for the admins.",
 		InputSchema: schema([]string{"id"}, map[string]any{"id": feedbackIDProp}),
 		Annotations: adminReadOnly,
-		run: func(ctx context.Context, s *Server, _ core.Principal, a mcpArgs) (any, error) {
+		run: func(ctx context.Context, s *Server, p core.Principal, a mcpArgs) (any, error) {
 			f, msgs, err := s.Store.PeekFeedbackThread(ctx, strings.TrimSpace(a.ID))
 			if err != nil {
 				return nil, notFound(err)
 			}
-			return s.threadData(ctx, f, msgs, true), nil
+			return s.threadData(ctx, f, msgs, p.UserID, true), nil
 		},
 	},
 	{
@@ -200,7 +200,7 @@ var adminTools = []mcpTool{
 				return nil, err
 			}
 			s.audit(ctx, p, "feedback_create", id, "via MCP")
-			return s.peekThread(ctx, id)
+			return s.peekThread(ctx, p, id)
 		},
 	},
 	{
@@ -220,7 +220,7 @@ var adminTools = []mcpTool{
 				return nil, notFound(err)
 			}
 			s.audit(ctx, p, "feedback_reply", id, "via MCP")
-			return s.peekThread(ctx, id)
+			return s.peekThread(ctx, p, id)
 		},
 	},
 	{
@@ -240,7 +240,7 @@ var adminTools = []mcpTool{
 				return nil, notFound(err)
 			}
 			s.audit(ctx, p, "feedback_"+status, id, "via MCP")
-			return s.peekThread(ctx, id)
+			return s.peekThread(ctx, p, id)
 		},
 	},
 }
@@ -259,10 +259,10 @@ func feedbackStatusFilter(status string) (string, error) {
 	return "", core.Errf(http.StatusBadRequest, "invalid_request", "status is open, resolved or all.")
 }
 
-func (s *Server) peekThread(ctx context.Context, id string) (any, error) {
+func (s *Server) peekThread(ctx context.Context, p core.Principal, id string) (any, error) {
 	f, msgs, err := s.Store.PeekFeedbackThread(ctx, id)
 	if err != nil {
 		return nil, notFound(err)
 	}
-	return s.threadData(ctx, f, msgs, true), nil
+	return s.threadData(ctx, f, msgs, p.UserID, true), nil
 }

@@ -1100,6 +1100,8 @@ const LOG_ICONS: Record<string, LucideIcon> = {
   feedback_closed: Check,
   feedback_open: RotateCcw,
   feedback_create: MessageSquare,
+  feedback_delete_message: Trash2,
+  feedback_delete: Trash2,
   set_subject: BookOpen,
   reset_subject: BookOpen,
   set_teacher: GraduationCap,
@@ -1242,6 +1244,19 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
   }
   const reply = useMutation({ mutationFn: (text: string) => api.admin.feedbackReply(open!, text), onSuccess: done, onError: (e) => toast.error(error(e)) })
   const setThreadStatus = useMutation({ mutationFn: (s: 'open' | 'closed') => api.admin.feedbackStatus(open!, s), onSuccess: done, onError: (e) => toast.error(error(e)) })
+  const edit = useMutation({ mutationFn: ({ msg, text }: { msg: number; text: string }) => api.admin.feedbackEdit(open!, msg, text), onSuccess: done, onError: (e) => toast.error(error(e)) })
+  const remove = useMutation({
+    mutationFn: (msg: number) => api.admin.feedbackRemove(open!, msg),
+    onSuccess: (res) => {
+      if ('deleted' in res) {
+        toast.success(t('feedbackThreadDeleted'))
+        setOpen(null)
+        qc.invalidateQueries({ queryKey: ['admin', 'feedback'] })
+        qc.invalidateQueries({ queryKey: ['admin', 'overview'] })
+      } else done(res)
+    },
+    onError: (e) => toast.error(error(e)),
+  })
   // Reading a thread marks it read; the list and the tab badge follow.
   const th = thread.data
   return (
@@ -1308,7 +1323,11 @@ function FeedbackTab({ open, setOpen }: { open: string | null; setOpen: (id: str
                   {th.thread.page && <> · {t('feedbackPage', { page: th.thread.page })}</>}
                 </DialogDescription>
               </DialogHeader>
-              <ThreadView thread={th} side="admin" otherName={th.thread.profileName || '?'} onSend={(b) => reply.mutateAsync(b)} sending={reply.isPending} openThread={{ href: (id) => `/admin/feedback/${id}` }} />
+              <ThreadView thread={th} side="admin" otherName={th.thread.profileName || '?'} onSend={(b) => reply.mutateAsync(b)} sending={reply.isPending}
+                onEdit={(msg, text) => edit.mutateAsync({ msg, text })}
+                onDelete={(msg) => remove.mutateAsync(msg)}
+                openThread={{ href: (id) => `/admin/feedback/${id}` }}
+              />
               <div className="flex flex-wrap justify-end gap-2 border-t pt-3">
                 <Button
                   variant="outline"

@@ -31,6 +31,8 @@ type FeedbackMessage struct {
 	Author    string
 	Body      string
 	At        int64
+	// EditedAt is when the text last changed; 0 when it never did.
+	EditedAt int64
 }
 
 const feedbackSchema = `
@@ -159,7 +161,7 @@ func (s *Store) feedbackThread(ctx context.Context, id, userID string, asAdmin, 
 	} else if err != nil {
 		return f, nil, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, from_admin, author, body, at FROM feedback_messages WHERE feedback_id = ? ORDER BY id`, id)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, from_admin, author, body, at, COALESCE(edited_at, 0) FROM feedback_messages WHERE feedback_id = ? ORDER BY id`, id)
 	if err != nil {
 		return f, nil, err
 	}
@@ -167,7 +169,7 @@ func (s *Store) feedbackThread(ctx context.Context, id, userID string, asAdmin, 
 	msgs := []FeedbackMessage{}
 	for rows.Next() {
 		var m FeedbackMessage
-		if err := rows.Scan(&m.ID, &m.FromAdmin, &m.Author, &m.Body, &m.At); err != nil {
+		if err := rows.Scan(&m.ID, &m.FromAdmin, &m.Author, &m.Body, &m.At, &m.EditedAt); err != nil {
 			return f, nil, err
 		}
 		msgs = append(msgs, m)
@@ -218,4 +220,52 @@ func (s *Store) AddFeedbackMessage(ctx context.Context, id, author string, fromA
 
 func (s *Store) SetFeedbackStatus(ctx context.Context, id, status string) error {
 	return affected(s.db.ExecContext(ctx, `UPDATE feedback SET status = ? WHERE id = ?`, status, id))
+}
+
+// FeedbackMessageInfo is one message of a thread with whose thread it is
+// and whether it opened the thread, for deciding who may change it.
+func (s *Store) FeedbackMessageInfo(ctx context.Context, threadID string, msgID int64) (m FeedbackMessage, threadUser string, first bool, err error) {
+	err = s.db.QueryRowContext(ctx, `SELECT m.id, m.from_admin, m.author, m.body, m.at, COALESCE(m.edited_at, 0), f.user_id,
+		m.id = (SELECT MIN(id) FROM feedback_messages WHERE feedback_id = f.id)
+		FROM feedback_messages m JOIN feedback f ON f.id = m.feedback_id WHERE m.feedback_id = ? AND m.id = ?`, threadID, msgID).
+		Scan(&m.ID, &m.FromAdmin, &m.Author, &m.Body, &m.At, &m.EditedAt, &threadUser, &first)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return m, threadUser, first, err
+}
+
+// EditFeedbackMessage replaces a message's text and notes when.
+func (s *Store) EditFeedbackMessage(ctx context.Context, threadID string, msgID int64, body string) error {
+	return affected(s.db.ExecContext(ctx, `UPDATE feedback_messages SET body = ?, edited_at = ? WHERE feedback_id = ? AND id = ?`, body, now(), threadID, msgID))
+}
+
+// DeleteFeedbackMessage removes a message. The first message is what the
+// thread is about, so removing it removes the whole thread.
+func (s *Store) DeleteFeedbackMessage(ctx context.Context, threadID string, msgID int64) (threadDeleted bool, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var first sql.NullInt64
+	if err := tx.QueryRowContext(ctx, `SELECT MIN(id) FROM feedback_messages WHERE feedback_id = ?`, threadID).Scan(&first); err != nil {
+		return false, err
+	}
+	if !first.Valid {
+		return false, ErrNotFound
+	}
+	if first.Int64 == msgID {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM feedback_messages WHERE feedback_id = ?`, threadID); err != nil {
+			return false, err
+		}
+		if err := affected(tx.ExecContext(ctx, `DELETE FROM feedback WHERE id = ?`, threadID)); err != nil {
+			return false, err
+		}
+		return true, tx.Commit()
+	}
+	if err := affected(tx.ExecContext(ctx, `DELETE FROM feedback_messages WHERE feedback_id = ? AND id = ?`, threadID, msgID)); err != nil {
+		return false, err
+	}
+	return false, tx.Commit()
 }

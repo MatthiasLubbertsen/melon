@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -178,5 +179,74 @@ func TestFeedbackAdminMCP(t *testing.T) {
 	raw, _ := json.Marshal(out)
 	if !strings.Contains(string(raw), `"action":"feedback_create"`) || !strings.Contains(string(raw), `"action":"feedback_closed"`) {
 		t.Fatalf("log: %s", raw)
+	}
+}
+
+// Users edit and delete their own messages; admins delete any and edit their own.
+func TestFeedbackEditDelete(t *testing.T) {
+	admin := setupAdmins(t, zermelo.DemoSchool+":bkn")
+	admin.do("POST", "/api/app/demo", "", map[string]any{})
+	user := admin.fresh()
+	user.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
+	other := admin.fresh()
+	other.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
+
+	_, body := user.do("POST", "/api/app/feedback", "", map[string]any{"kind": "idea", "text": "Donkere modus"})
+	id := data(t, body)["thread"].(map[string]any)["id"].(string)
+	user.do("POST", "/api/app/feedback/"+id+"/messages", "", map[string]any{"text": "Typfout"})
+	_, body = admin.do("POST", "/api/app/admin/feedback/"+id+"/messages", "", map[string]any{"text": "Komt eraan"})
+	msgs := data(t, body)["messages"].([]any)
+	msgID := func(i int) string { return fmt.Sprint(msgs[i].(map[string]any)["id"]) }
+	first, second, answer := msgID(0), msgID(1), msgID(2)
+	if msgs[2].(map[string]any)["mine"] != true || msgs[0].(map[string]any)["mine"] != false {
+		t.Fatalf("mine for the admin: %v", msgs)
+	}
+	base := "/api/app/feedback/" + id + "/messages/"
+	adminBase := "/api/app/admin/feedback/" + id + "/messages/"
+
+	// The user edits their own message, and it shows as edited.
+	code, body := user.do("PATCH", base+second, "", map[string]any{"text": "Geen typfout"})
+	if code != 200 {
+		t.Fatalf("edit: %d %v", code, body)
+	}
+	if m := data(t, body)["messages"].([]any)[1].(map[string]any); m["body"] != "Geen typfout" || m["editedAt"] == nil || m["mine"] != true {
+		t.Fatalf("edited message: %v", m)
+	}
+	// Not the admin's answer, not someone else's message, not empty.
+	for _, c := range []struct {
+		who  client
+		path string
+		text string
+		want int
+	}{
+		{user, base + answer, "Nee", 404},
+		{other, base + second, "Hack", 404},
+		{user, base + second, "  ", 400},
+		{user, base + "abc", "x", 404},
+		{admin, adminBase + second, "x", 404}, // admins edit only their own answers
+		{admin, adminBase + answer, "Komt er snel aan", 200},
+	} {
+		if code, _ := c.who.do("PATCH", c.path, "", map[string]any{"text": c.text}); code != c.want {
+			t.Fatalf("PATCH %s: %d, want %d", c.path, code, c.want)
+		}
+	}
+	if code, _ := other.do("DELETE", base+second, "", nil); code != 404 {
+		t.Fatalf("someone else deleted a message: %d", code)
+	}
+	if code, _ := user.do("DELETE", base+answer, "", nil); code != 404 {
+		t.Fatalf("user deleted the admin's answer: %d", code)
+	}
+	// Deleting a later message keeps the thread; an admin may delete anyone's.
+	code, body = admin.do("DELETE", adminBase+second, "", nil)
+	if code != 200 || len(data(t, body)["messages"].([]any)) != 2 {
+		t.Fatalf("admin delete: %d %v", code, body)
+	}
+	// Deleting the first message deletes the thread.
+	code, body = user.do("DELETE", base+first, "", nil)
+	if code != 200 || data(t, body)["deleted"] != true {
+		t.Fatalf("delete first: %d %v", code, body)
+	}
+	if code, _ := user.do("GET", "/api/app/feedback/"+id, "", nil); code != 404 {
+		t.Fatalf("thread still there: %d", code)
 	}
 }
