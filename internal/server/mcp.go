@@ -99,7 +99,7 @@ var mcpTools = []mcpTool{
 	},
 	{
 		Name: "get_schedule", Title: "Get schedule",
-		Description: "Get the school schedule (lessons, exams, activities) for a date range, live from Zermelo. Teachers come as {code, name}; name equals code when unknown. Each lesson has a status: scheduled, changed (see 'changes': teacher, location, group, time) or cancelled. Defaults to today. Times are local school time (Europe/Amsterdam). Maximum range is 42 days.",
+		Description: "Get the school schedule (lessons, exams, activities) for a date range, live from Zermelo. Teachers come as {code, name}; name equals code when unknown. Each lesson has a status: scheduled, changed (see 'changes': teacher, location, group, time) or cancelled. An open choice slot (type 'choice', nothing picked yet) lists the lessons the student can choose from in 'options'; choosing happens in Zermelo, not here. Defaults to today. Times are local school time (Europe/Amsterdam). Maximum range is 42 days.",
 		InputSchema: schema(nil, map[string]any{
 			"account":      accountProp,
 			"from":         str("First day, YYYY-MM-DD, or 'today' / 'tomorrow'. Defaults to today."),

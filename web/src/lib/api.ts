@@ -77,6 +77,23 @@ export type Lesson = {
   homework: Homework[]
   /** The link saved for this subject this week (an itslearning plan, say), or ''. */
   weekPlan: string
+  /** Only on an open choice slot: the lessons to choose from. Choosing happens in Zermelo. */
+  options?: ChoiceOption[]
+}
+
+/** One lesson an open choice slot lets the student pick. */
+export type ChoiceOption = {
+  id: string
+  title: string
+  start: string
+  end: string
+  subjects: { code: string; name: string }[]
+  teachers: { code: string; name: string }[]
+  locations: string[]
+  /** Zermelo says no places are left. */
+  full: boolean
+  /** Whether Zermelo lets the student pick it right now; null when it does not say. */
+  canEnroll: boolean | null
 }
 
 export type Schedule = {

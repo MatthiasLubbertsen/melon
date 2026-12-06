@@ -16,7 +16,7 @@ import { LinkDialog } from '@/components/LinkForm'
 import { Logo } from '@/components/Logo'
 import { PeopleSearch } from '@/components/PeopleSearch'
 import { ScheduleSearch, type SearchAction } from '@/components/ScheduleSearch'
-import { api, type Detention, type Lesson, type Person } from '@/lib/api'
+import { api, type Detention, type DetentionInput, type Lesson, type Person } from '@/lib/api'
 import { addDays, defaultDay, formatDay, formatSaved, formatTime, isoWeek, monday, today, weekNumber, weekStart } from '@/lib/dates'
 import { PinPrompt } from '@/components/PinPrompt'
 import { useNow, usePullToRefresh } from '@/lib/hooks'
@@ -95,6 +95,8 @@ export function Schedule() {
   const [draft, setDraft] = useState<PickedPeriods | null>(null)
   // The detention being changed, with its lesson for the subject name; null when adding.
   const [editing, setEditing] = useState<{ detention: Detention; lesson: Lesson } | null>(null)
+  // The lesson a new detention is added to, from its sheet; null for the + in the header.
+  const [addingTo, setAddingTo] = useState<Lesson | null>(null)
   const picking = adding === 'picking'
   const now = useNow(15_000)
 
@@ -231,6 +233,7 @@ export function Schedule() {
         const d = list.find((x) => x.id === l.id)
         if (!d) throw new Error('missing')
         setEditing({ detention: d, lesson: l })
+        setAddingTo(null)
         setOpenLesson(null)
         setPicked(null)
         setDetentionSession((n) => n + 1)
@@ -241,12 +244,36 @@ export function Schedule() {
     },
     [account.id, t],
   )
-  // A detention's own subject stays pickable even when it is not on this week's schedule.
+  // Adding to a lesson from its sheet: the same form as the + in the header, filled in from the lesson.
+  const addToLesson = useCallback((l: Lesson) => {
+    setEditing(null)
+    setAddingTo(l)
+    setOpenLesson(null)
+    setPicked(null)
+    setDetentionSession((n) => n + 1)
+    setAdding('form')
+  }, [])
+  const prefill = useMemo<DetentionInput | null>(
+    () =>
+      addingTo && {
+        date: addingTo.date,
+        // Lesson times carry the school's own clock, as in 2026-12-07T08:30:00+01:00.
+        start: addingTo.start.slice(11, 16),
+        end: addingTo.end.slice(11, 16),
+        period: addingTo.period ? { from: addingTo.period.from, to: addingTo.period.to } : null,
+        subject: addingTo.subjects[0]?.code.toLowerCase() ?? '',
+        title: '',
+        location: addingTo.locations.join(', ').slice(0, 40),
+        label: '',
+      },
+    [addingTo],
+  )
+  // A detention's own subject, or the lesson's it is added to, stays pickable even when it is not on this week's schedule.
   const editSubjects = useMemo(() => {
-    const own = editing?.lesson.subjects[0]
+    const own = (editing?.lesson ?? addingTo)?.subjects[0]
     if (!own || weekSubjects.some((s) => s.code === own.code.toLowerCase())) return weekSubjects
     return [...weekSubjects, { code: own.code.toLowerCase(), name: own.name }]
-  }, [editing, weekSubjects])
+  }, [editing, addingTo, weekSubjects])
   // Picking a detention's periods, within one day. With a mouse: press and drag. On a touch screen the
   // page has to keep scrolling and swiping to other days, so a tap picks a period (a second tap stretches
   // it to there) and a long press starts a drag, like moving an event in a calendar app.
@@ -480,7 +507,7 @@ export function Schedule() {
             )}
             {/* Detentions belong to your own schedule, not to someone you look up. */}
             {!person && (
-              <Button variant="outline" size="icon" className="ml-auto size-9 rounded-full" aria-label={t('addDetention')} title={t('addDetention')} onClick={() => (setEditing(null), setDetentionSession((n) => n + 1), setPicked(null), setAdding('form'))}>
+              <Button variant="outline" size="icon" className="ml-auto size-9 rounded-full" aria-label={t('addDetention')} title={t('addDetention')} onClick={() => (setEditing(null), setAddingTo(null), setDetentionSession((n) => n + 1), setPicked(null), setAdding('form'))}>
                 <Plus />
               </Button>
             )}
@@ -728,7 +755,7 @@ export function Schedule() {
         </main>
 
         {/* The open lesson follows the schedule, so homework added in the drawer shows up in it. */}
-        <LessonDrawer lesson={openLesson && (lessons.find((l) => l.id === openLesson.id) ?? openLesson)} accountId={account.id} own={!person} homework={account.role !== 'parent'} onClose={() => setOpenLesson(null)} onEditDetention={editDetention} />
+        <LessonDrawer lesson={openLesson && (lessons.find((l) => l.id === openLesson.id) ?? openLesson)} accountId={account.id} own={!person} homework={account.role !== 'parent'} onClose={() => setOpenLesson(null)} onEditDetention={editDetention} onAddToLesson={addToLesson} />
         <DetentionDialog
           open={adding === 'form'}
           onOpenChange={(o) => setAdding(o ? 'form' : 'no')}
@@ -741,6 +768,7 @@ export function Schedule() {
           picked={picked}
           onPick={() => (setDraft(null), setAdding('picking'))}
           editing={editing?.detention ?? null}
+          prefill={prefill}
         />
         {picking && (
           <div role="region" aria-label={t('addDetention')} className="fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg backdrop-blur animate-in fade-in-0 slide-in-from-bottom-2 motion-reduce:animate-none">
