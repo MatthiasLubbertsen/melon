@@ -1,6 +1,6 @@
 import { createContext, Fragment, useContext, useEffect, useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Ban, CalendarPlus, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, PencilLine, Trash2, User, Users, Video } from 'lucide-react'
+import { ArrowRightLeft, Ban, CalendarPlus, ClipboardCheck, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -133,21 +133,34 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
   const long = shown.split(/\s+/).some((w) => w.length >= LONG_WORD)
   const icon = 'mt-[0.2em] size-[1em] shrink-0'
   const quiz = isSO(lesson) ? lesson : so?.[0]
+  // The word next to the icon, unless the title already starts with it ("Toets wiskunde").
+  const words = [lesson.type === 'exam' ? t('type_exam') : '', quiz ? quiz.label || t('detention') : ''].filter((w) => w && !shown.toLowerCase().startsWith(w.toLowerCase()))
   return (
-    <span className={cn('flex min-w-0 items-start gap-1.5 leading-snug font-medium', size)}>
-      {lesson.type === 'detention' && !quiz && <Hourglass role="img" aria-label={lesson.label || t('detention')} className={cn(icon, 'text-cantaloupe-ink')} />}
-      {cancelled && <Ban role="img" aria-label={t('cancelled')} className={cn(icon, 'text-watermelon-ink')} />}
-      {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className={cn(icon, 'text-honeydew-ink')} />}
-      {quiz && <PencilLine role="img" aria-label={quiz.label || t('detention')} className={cn(icon, 'text-honeydew-ink')} />}
-      <span className={cn('min-w-0 flex-1 truncate [overflow-wrap:anywhere] md:line-clamp-2 md:whitespace-normal', long && 'md:text-[0.85rem]', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
-      {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
-      {hasRemark(lesson) && <Info role="img" aria-label={t('moreInfo')} className={cn(icon, 'text-honeydew-ink')} />}
+    // The i sits in the corner of the card (see InfoMark), so the line keeps room for it. When the icons and
+    // their word leave too little room for the title, the title moves to the line below instead of breaking.
+    <span className={cn('flex min-w-0 flex-wrap items-start gap-x-1.5 leading-snug font-medium', hasRemark(lesson) && 'pr-5', size)}>
+      <span className="flex shrink-0 items-start gap-1.5 empty:hidden">
+        {lesson.type === 'detention' && !quiz && <Hourglass role="img" aria-label={lesson.label || t('detention')} className={cn(icon, 'text-cantaloupe-ink')} />}
+        {cancelled && <Ban role="img" aria-label={t('cancelled')} className={cn(icon, 'text-watermelon-ink')} />}
+        {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className={cn(icon, 'text-honeydew-ink')} />}
+        {quiz && <ClipboardCheck role="img" aria-label={quiz.label || t('detention')} className={cn(icon, 'text-honeydew-ink')} />}
+        {words.length > 0 && <span className="mt-[0.2rem] text-xs leading-snug font-semibold tracking-wide text-honeydew-ink uppercase">{words.join(' · ')}</span>}
+        {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
+      </span>
+      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] md:line-clamp-2 md:whitespace-normal', long && 'md:text-[0.85rem]', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
     </span>
   )
 }
 
+/** The i for "there is more to read in the drawer": in the top right corner, the same distance from the top and from the right. */
+function InfoMark({ lesson }: { lesson: Lesson }) {
+  const { t } = useI18n()
+  if (!hasRemark(lesson)) return null
+  return <Info role="img" aria-label={t('moreInfo')} className="pointer-events-none absolute top-2 right-2 size-4 text-honeydew-ink" />
+}
+
 /** Homework on a card: a badge at its right edge, big enough to see at a glance. */
-function HomeworkBadge({ lessons }: { lessons: Lesson[] }) {
+function HomeworkBadge({ lessons, lowered }: { lessons: Lesson[]; /** The i is in the corner above it. */ lowered?: boolean }) {
   const { t, plural } = useI18n()
   const hw = lessons.flatMap((l) => l.homework)
   if (hw.length === 0) return null
@@ -157,7 +170,7 @@ function HomeworkBadge({ lessons }: { lessons: Lesson[] }) {
     <span
       role="img"
       aria-label={done ? t('homeworkDone') : plural('homeworkCount', hw.length)}
-      className={cn('grid size-9 shrink-0 place-items-center self-center rounded-full', done ? 'bg-muted text-muted-foreground' : lost ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-honeydew-tint text-honeydew-ink')}
+      className={cn('grid size-9 shrink-0 place-items-center self-center rounded-full', lowered && 'translate-y-2', done ? 'bg-muted text-muted-foreground' : lost ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-honeydew-tint text-honeydew-ink')}
     >
       <NotebookPen aria-hidden="true" className="size-5" />
     </span>
@@ -263,7 +276,8 @@ export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Less
         <TitleLine lesson={lesson} so={so} />
         <MetaLine lesson={lesson} />
       </span>
-      <HomeworkBadge lessons={merged ?? [lesson]} />
+      <HomeworkBadge lessons={merged ?? [lesson]} lowered={hasRemark(lesson)} />
+      <InfoMark lesson={lesson} />
     </button>
   )
 }
@@ -339,7 +353,7 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
 export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesson; detentions: Lesson[]; isNow: boolean; onOpen: (l: Lesson) => void }) {
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const half = 'grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:px-2.5 md:py-1.5'
+  const half = 'relative grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:px-2.5 md:py-1.5'
   return (
     <div
       className={cn(
@@ -355,6 +369,7 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
         <button type="button" onClick={() => onOpen(lesson)} data-lesson={lesson.id} data-status={lesson.status} className={cn(half, 'hover:bg-muted/50')}>
           <TitleLine lesson={lesson} size="text-[0.95rem]" />
           <MetaLine lesson={lesson} size="text-xs" />
+          <InfoMark lesson={lesson} />
         </button>
         {detentions.map((d) => {
           const sameTime = d.start === lesson.start && d.end === lesson.end
