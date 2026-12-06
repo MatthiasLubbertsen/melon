@@ -236,8 +236,8 @@ export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; 
         cancelled && 'border-watermelon/50',
         changed && 'border-cantaloupe/60',
         isNow && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
-        // The coloured edge takes room of its own, so the title sits as far from it as from the border of a plain card.
-        inRail(lesson) && (cancelled || changed || isNow) && 'md:pl-5',
+        // Room for the title after the edge: the bar, then twice the space it had. Plain cards keep that room too, as if the bar were there, so titles line up.
+        inRail(lesson) && 'md:pl-[2.125rem]',
       )}
     >
       {/* The coloured edge makes changes visible while scrolling. */}

@@ -715,7 +715,7 @@ export function Schedule() {
               // Line 1 holds the day headers; period rows start below them.
               const at = (line: number, span = 1) => ({ '--c': i + 2, '--r': line + 1, '--s': span }) as CSSProperties
               return (
-                <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold md:[&_.lesson-tc]:flex')}>
+                <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold md:[&_.lesson-tc]:flex md:[&_[data-lesson]]:pl-3.5')}>
                   {loading ? (
                     [0, 1, 2, 3, 4].map((k) => (
                       <div key={k} style={at(k * 10 + 1, 9)} className={place}>
