@@ -113,6 +113,21 @@ func (s *Service) CalendarFeed(ctx context.Context, token, lang, base string) (s
 		if l.Note != "" {
 			desc = append(desc, l.Note)
 		}
+		if len(l.Options) > 0 {
+			var opts []string
+			for _, o := range l.Options {
+				opt := o.Title
+				if len(o.Locations) > 0 {
+					opt += " (" + strings.Join(o.Locations, ", ") + ")"
+				}
+				if o.Full {
+					opt += word(", vol", ", full")
+				}
+				opts = append(opts, opt)
+			}
+			desc = append(desc, word("Je kunt kiezen uit: ", "You can choose from: ")+strings.Join(opts, "; "))
+			desc = append(desc, word("Kiezen doe je in Zermelo.", "You choose in Zermelo."))
+		}
 		if len(l.Teachers) > 0 {
 			var who []string
 			for _, t := range l.Teachers {

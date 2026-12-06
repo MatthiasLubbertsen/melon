@@ -17,6 +17,13 @@ export type Release = {
  */
 export const releases: Release[] = [
   {
+    id: 'choice-slot-options',
+    date: '2026-12-06',
+    icon: ListChecks,
+    nl: 'Bij een keuze-uur zie je nu uit welke lessen je kunt kiezen.',
+    en: 'An elective slot now shows which lessons you can choose from.',
+  },
+  {
     id: 'feedback-read-edit',
     date: '2026-12-06',
     icon: CheckCheck,

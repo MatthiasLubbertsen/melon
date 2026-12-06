@@ -184,6 +184,34 @@ type Lesson struct {
 	WeekPlan string `json:"weekPlan"`
 	// weekPlanUpdated is when WeekPlan was saved, for the calendar feed.
 	weekPlanUpdated *time.Time
+	// Options are the lessons an open choice slot (type "choice", nothing
+	// picked yet) lets the student choose from. Read-only: choosing happens in
+	// Zermelo. Left out on every other lesson.
+	Options []ChoiceOption `json:"options,omitempty"`
+}
+
+// ChoiceOption is one lesson a student can pick in an open choice slot.
+type ChoiceOption struct {
+	ID        string    `json:"id"`
+	Title     string    `json:"title"`
+	Start     time.Time `json:"start"`
+	End       time.Time `json:"end"`
+	Subjects  []Subject `json:"subjects"`
+	Teachers  []Teacher `json:"teachers"`
+	Locations []string  `json:"locations"`
+	// Full is set when Zermelo says no places are left.
+	Full bool `json:"full"`
+	// CanEnroll is whether Zermelo lets the student pick it right now; null
+	// when Zermelo does not say.
+	CanEnroll *bool `json:"canEnroll"`
+}
+
+// OpenChoiceTitle is the title of a choice slot the student has not filled yet.
+func OpenChoiceTitle(lang string) string {
+	if lang == "en" {
+		return "Elective, still to choose"
+	}
+	return "Keuzeles, nog kiezen"
 }
 
 type Schedule struct {
@@ -919,8 +947,13 @@ func toLesson(ap zermelo.Appointment, loc *time.Location, lang string, overrides
 		l.Title = strings.Join(names, ", ")
 	case l.Note != "":
 		l.Title = l.Note
+	case l.Type == "choice":
+		l.Title = OpenChoiceTitle(lang)
 	default:
 		l.Title = l.Type
+	}
+	if zermelo.IsOpenChoice(ap) {
+		l.Options = choiceOptions(ap.Actions, loc, lang, overrides, global, teachers)
 	}
 	if l.Type == "activity" && looksLikeTest(l.Title, l.Subjects) {
 		l.Type = "exam"
@@ -949,6 +982,52 @@ func toLesson(ap zermelo.Appointment, loc *time.Location, lang string, overrides
 		l.UpdatedAt = &t
 	}
 	return l
+}
+
+// choiceOptions turns the lessons an open choice slot offers into options,
+// with subject and teacher names as Melon shows them everywhere else. Lessons
+// that were cancelled are no option and are left out.
+func choiceOptions(actions []zermelo.Action, loc *time.Location, lang string, overrides map[string]string, global map[string]subjects.Name, teachers map[string]string) []ChoiceOption {
+	out := []ChoiceOption{}
+	for _, a := range actions {
+		ap := a.Appointment
+		if ap.Cancelled {
+			continue
+		}
+		o := ChoiceOption{
+			ID:        fmt.Sprint(ap.ID),
+			Start:     time.Unix(ap.Start, 0).In(loc),
+			End:       time.Unix(ap.End, 0).In(loc),
+			Subjects:  []Subject{},
+			Teachers:  []Teacher{},
+			Locations: dedupe(ap.Locations),
+			Full:      ap.Full(),
+			CanEnroll: a.Allowed,
+		}
+		var names []string
+		for _, code := range dedupe(ap.Subjects) {
+			name, _ := subjects.Resolve(code, lang, overrides, global)
+			o.Subjects = append(o.Subjects, Subject{Code: code, Name: name})
+			names = append(names, name)
+		}
+		for _, code := range dedupe(ap.Teachers) {
+			name := teachers[strings.ToLower(code)]
+			if name == "" {
+				name = code
+			}
+			o.Teachers = append(o.Teachers, Teacher{Code: code, Name: name})
+		}
+		switch {
+		case len(names) > 0:
+			o.Title = strings.Join(names, ", ")
+		case strings.TrimSpace(ap.SchedulerRemark) != "":
+			o.Title = strings.TrimSpace(ap.SchedulerRemark)
+		default:
+			o.Title = strings.ToLower(ap.Type)
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
 // nameTeachers swaps teacher codes in Zermelo's change text ("was dkr") for

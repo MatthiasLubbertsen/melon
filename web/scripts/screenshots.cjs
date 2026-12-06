@@ -170,6 +170,29 @@ async function main() {
       await page.keyboard.press('Escape')
       await drawer.waitFor({ state: 'detached' })
     }
+
+    // An open keuze-uur (demo: Wednesday's last period) lists what you can choose
+    // from, read-only, and says that choosing happens in Zermelo.
+    const choice = await page.evaluate(async () => {
+      const session = (await (await fetch('/api/app/session')).json()).data
+      const account = session.accounts.find((a) => a.role === 'student').id
+      const monday = new Date(Date.now() + 7 * 86400000)
+      monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7))
+      const wed = new Date(monday.getTime() + 2 * 86400000).toISOString().slice(0, 10)
+      const sched = (await (await fetch(`/api/v1/accounts/${account}/schedule?from=${wed}&to=${wed}`)).json()).data
+      const l = sched.lessons.find((x) => x.type === 'choice' && x.options?.length)
+      return l && { account, day: l.date, lesson: l.instance }
+    })
+    if (!choice) throw new Error('the demo schedule has no open choice slot')
+    await page.goto(`${BASE}/?account=${choice.account}&day=${choice.day}&lesson=${choice.lesson}`)
+    await drawer.waitFor()
+    await drawer.getByRole('heading', { name: 'Keuzeles, nog kiezen' }).waitFor()
+    await drawer.getByText('Je kunt kiezen uit').waitFor()
+    await drawer.getByText('Kiezen doe je in Zermelo.').scrollIntoViewIfNeeded()
+    await page.waitForURL(`${BASE}/`)
+    await shot(`32-choice-options-${theme}`)
+    await page.keyboard.press('Escape')
+    await drawer.waitFor({ state: 'detached' })
     await page.keyboard.press('Escape')
     await page.locator('[data-slot="drawer-popup"]').waitFor({ state: 'detached' })
 
