@@ -1,6 +1,6 @@
 import { createContext, Fragment, useContext, useEffect, useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Ban, CalendarPlus, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
+import { ArrowRightLeft, Ban, CalendarPlus, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, PencilLine, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,6 +14,7 @@ import { api, type Lesson } from '@/lib/api'
 import { formatDay, formatTime } from '@/lib/dates'
 import { lessonTitle } from '@/lib/choice'
 import { hyphenate } from '@/lib/hyphenate'
+import { isSO } from '@/lib/layoutWeek'
 import { useI18n, type Key } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -40,6 +41,14 @@ function changeText(l: Lesson): string {
 
 /** Whether a lesson has more to read than its card shows: Zermelo's explanation or the scheduler's remark. */
 const hasRemark = (l: Lesson) => !!changeText(l) || (!!l.note && l.note !== l.title)
+
+/** Words this long are set a little smaller on the week grid, so they fit a narrow column whole. */
+const LONG_WORD = 11
+
+/** The title as a card shows it. Only long words get soft hyphens, so "Toets wiskunde" wraps at the space and never inside "wiskunde". */
+function cardTitle(title: string, lang: string): string {
+  return title.replace(/[\p{L}]+/gu, (w) => (w.length >= LONG_WORD ? hyphenate(w, lang) : w))
+}
 
 /** Status chips: what changed is spelled out, never just a colour. */
 function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; homework?: boolean }) {
@@ -117,26 +126,40 @@ const changedInk = 'font-medium text-cantaloupe-ink'
  * in the drawer. One line on a phone, so a card
  * never grows because of what is going on with the lesson.
  */
-function TitleLine({ lesson, size = 'text-base' }: { lesson: Lesson; size?: string }) {
-  const { t, lang, plural } = useI18n()
+function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A short test entered for this lesson, shown as an icon. */ so?: Lesson[]; size?: string }) {
+  const { t, lang } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const hw = lesson.homework
-  const hwDone = hw.length > 0 && hw.every((h) => h.done)
+  const shown = lessonTitle(lesson, t)
+  const long = shown.split(/\s+/).some((w) => w.length >= LONG_WORD)
+  const icon = 'mt-[0.2em] size-[1em] shrink-0'
+  const quiz = isSO(lesson) ? lesson : so?.[0]
   return (
     <span className={cn('flex min-w-0 items-start gap-1.5 leading-snug font-medium', size)}>
-      {lesson.type === 'detention' && <Hourglass role="img" aria-label={lesson.label || t('detention')} className="mt-[0.2em] size-[1em] shrink-0 text-cantaloupe-ink" />}
-      {cancelled && <Ban role="img" aria-label={t('cancelled')} className="mt-[0.2em] size-[1em] shrink-0 text-watermelon-ink" />}
-      {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
-      <span className={cn('min-w-0 flex-1 truncate break-words md:line-clamp-2 md:whitespace-normal md:hyphens-auto', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{hyphenate(lessonTitle(lesson, t), lang)}</span>
-      {lesson.online && <Video role="img" aria-label={t('online')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
-      {hw.length > 0 && (
-        <NotebookPen
-          role="img"
-          aria-label={hwDone ? t('homeworkDone') : plural('homeworkCount', hw.length)}
-          className={cn('mt-[0.2em] size-[1em] shrink-0', hwDone ? 'text-muted-foreground' : cancelled ? 'text-watermelon-ink' : 'text-honeydew-ink')}
-        />
-      )}
-      {hasRemark(lesson) && <Info role="img" aria-label={t('moreInfo')} className="mt-[0.2em] size-[1em] shrink-0 text-muted-foreground" />}
+      {lesson.type === 'detention' && !quiz && <Hourglass role="img" aria-label={lesson.label || t('detention')} className={cn(icon, 'text-cantaloupe-ink')} />}
+      {cancelled && <Ban role="img" aria-label={t('cancelled')} className={cn(icon, 'text-watermelon-ink')} />}
+      {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className={cn(icon, 'text-honeydew-ink')} />}
+      {quiz && <PencilLine role="img" aria-label={quiz.label || t('detention')} className={cn(icon, 'text-honeydew-ink')} />}
+      <span className={cn('min-w-0 flex-1 truncate [overflow-wrap:anywhere] md:line-clamp-2 md:whitespace-normal', long && 'md:text-[0.85rem]', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
+      {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
+      {hasRemark(lesson) && <Info role="img" aria-label={t('moreInfo')} className={cn(icon, 'text-honeydew-ink')} />}
+    </span>
+  )
+}
+
+/** Homework on a card: a badge at its right edge, big enough to see at a glance. */
+function HomeworkBadge({ lessons }: { lessons: Lesson[] }) {
+  const { t, plural } = useI18n()
+  const hw = lessons.flatMap((l) => l.homework)
+  if (hw.length === 0) return null
+  const done = hw.every((h) => h.done)
+  const lost = !done && lessons.every((l) => l.status === 'cancelled')
+  return (
+    <span
+      role="img"
+      aria-label={done ? t('homeworkDone') : plural('homeworkCount', hw.length)}
+      className={cn('grid size-9 shrink-0 place-items-center self-center rounded-full', done ? 'bg-muted text-muted-foreground' : lost ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-honeydew-tint text-honeydew-ink')}
+    >
+      <NotebookPen aria-hidden="true" className="size-5" />
     </span>
   )
 }
@@ -152,11 +175,12 @@ function MetaLine({ lesson, size = 'text-sm' }: { lesson: Lesson; size?: string 
   const changed = (c: 'teacher' | 'location' | 'group' | 'time') => lesson.status === 'changed' && lesson.changes.includes(c)
   const was = (c: 'teacher' | 'location' | 'group' | 'time') => (lesson.previous?.[c] ? ` ${t('wasValue', { value: lesson.previous[c] })}` : '')
   type Part = { text: string; change?: 'teacher' | 'location' | 'group' }
-  const label = typeLabel(lesson.type)
+  // A test or SO has its icon; the word would only take room from the room and teacher.
+  const label = lesson.type === 'exam' ? null : typeLabel(lesson.type)
   const groups = lesson.groups.join(', ')
   const parts: Part[] = [
     ...(label ? [{ text: t(label) }] : []),
-    ...(lesson.type === 'detention' && lesson.label && lesson.label !== lesson.title ? [{ text: lesson.label }] : []),
+    ...(lesson.type === 'detention' && !isSO(lesson) && lesson.label && lesson.label !== lesson.title ? [{ text: lesson.label }] : []),
   ]
   const room: Part = { text: lesson.locations.join(', ') + (changed('location') ? was('location') : ''), change: changed('location') ? 'location' : undefined }
   const teacher: Part = { text: lesson.teachers.map((x) => x.name).join(', '), change: changed('teacher') ? 'teacher' : undefined }
@@ -212,7 +236,7 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
  * `merged` is a run of identical lessons that follow each other (the same
  * subject cancelled in two periods in a row), shown as one block.
  */
-export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; merged?: Lesson[]; isNow: boolean; onOpen: () => void }) {
+export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Lesson; merged?: Lesson[]; /** Short tests entered for this lesson; they show as an icon on it. */ so?: Lesson[]; isNow: boolean; onOpen: () => void }) {
   const cancelled = lesson.status === 'cancelled'
   // A detention looks like a change: it is something extra you must not miss.
   const changed = lesson.status === 'changed' || lesson.type === 'detention'
@@ -222,7 +246,8 @@ export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; 
       type="button"
       onClick={onOpen}
       data-lesson={lesson.id}
-      data-lessons={merged?.map((l) => l.id).join(' ')}
+      data-lessons={merged || so ? [...(merged ?? [lesson]), ...(so ?? [])].map((l) => l.id).join(' ') : undefined}
+      data-so={so ? '' : undefined}
       data-status={lesson.type === 'detention' ? 'detention' : lesson.status}
       className={cn(
         'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-3.5',
@@ -235,9 +260,10 @@ export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; 
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', cancelled ? 'bg-watermelon' : changed ? 'bg-cantaloupe' : isNow ? 'bg-honeydew' : 'bg-transparent')} />
       <TimeColumn lesson={lesson} to={last} />
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
-        <TitleLine lesson={lesson} />
+        <TitleLine lesson={lesson} so={so} />
         <MetaLine lesson={lesson} />
       </span>
+      <HomeworkBadge lessons={merged ?? [lesson]} />
     </button>
   )
 }
@@ -488,7 +514,7 @@ function LessonDetails({
           </p>
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="mt-3 flex flex-wrap gap-1.5 empty:hidden">
         <Chips lesson={l} />
       </div>
       {note && <p className={cn('mt-3 rounded-lg px-3 py-2 text-sm', l.status === 'cancelled' ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-cantaloupe-tint text-cantaloupe-ink')}>{note}</p>}

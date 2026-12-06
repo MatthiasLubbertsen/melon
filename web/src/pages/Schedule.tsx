@@ -11,7 +11,7 @@ import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
 import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard, TeacherView } from '@/components/Lesson'
-import { detentionSlots, isDetention, layoutWeek, type Cell } from '@/lib/layoutWeek'
+import { detentionSlots, isDetention, isSO, layoutWeek, type Cell } from '@/lib/layoutWeek'
 import { LinkDialog } from '@/components/LinkForm'
 import { Logo } from '@/components/Logo'
 import { PeopleSearch } from '@/components/PeopleSearch'
@@ -728,6 +728,9 @@ export function Schedule() {
                                 {c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 && c.groups[0][0].status === 'cancelled' ? (
                                   // The lesson is cancelled and an appointment took its place: show the appointment, with the lesson behind an i.
                                   c.detentions.map((d) => <ReplacedCard key={d.id} appointment={d} cancelled={c.groups[0][0]} isNow={isNow(d)} onOpen={setOpenLesson} />)
+                                ) : c.detentions.length > 0 && c.detentions.every(isSO) && c.groups.length === 1 && c.groups[0].length === 1 ? (
+                                  // A short test (SO) on one lesson: one card, with the test as an icon. Tapping it opens both.
+                                  <LessonCard lesson={c.groups[0][0]} so={c.detentions} isNow={isNow(c.groups[0][0])} onOpen={() => setOpenLessons([c.groups[0][0], ...c.detentions])} />
                                 ) : c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 ? (
                                   // One lesson with a detention on top of it: split the card, keep the period and time.
                                   <SplitCard lesson={c.groups[0][0]} detentions={c.detentions} isNow={isNow(c.groups[0][0])} onOpen={setOpenLesson} />
