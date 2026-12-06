@@ -564,23 +564,11 @@ async function main() {
     await page.getByText('Bezoeken per dag', { exact: true }).waitFor()
     await shot('30-admin-stats-light')
     const card = (title) => page.getByText(title, { exact: true }).evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }))
-    // The map: pick the town the demo school is in (PDOK's place search). The
-    // statistics are still worth a screenshot if that service is down.
+    // The map: the demo school stands in Barneveld. A fresh demo has nobody
+    // active in the last 30 days yet, so show all profiles.
     await card('Waar Melon gebruikt wordt')
-    try {
-      const row = page.locator('li', { hasText: 'demo' }).filter({ has: page.getByRole('button', { name: 'Plaats kiezen' }) }).first()
-      await row.getByRole('button', { name: 'Plaats kiezen' }).click()
-      await row.getByPlaceholder(/Zoek een plaats/).fill('Barneveld')
-      await row.locator('ul button', { hasText: /^Barneveld/ }).first().click({ timeout: 8000 })
-      await row.getByRole('button', { name: 'Opslaan' }).click()
-      await row.getByRole('button', { name: 'Opslaan' }).waitFor({ state: 'detached' })
-      await page.locator('svg circle[role="img"]').first().waitFor({ timeout: 8000 })
-      // A fresh demo has nobody active in the last 30 days yet; all profiles always count.
-      await page.getByRole('button', { name: 'Alle profielen' }).click()
-      await page.waitForTimeout(5500) // the toast goes
-    } catch (e) {
-      console.log(`  (no school place for the map screenshot: ${String(e).split('\n')[0]})`)
-    }
+    await page.locator('svg circle[role="img"]').first().waitFor()
+    await page.getByRole('button', { name: 'Alle profielen' }).click()
     await shot('31-admin-stats-places-light')
     // The heatmap lives here now: profiles that opened Melon, visits or page views.
     await card('Wanneer wordt Melon geopend?')

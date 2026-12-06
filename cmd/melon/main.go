@@ -17,6 +17,7 @@ import (
 	"github.com/matthiaslubbertsen/melon/api"
 	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/core"
+	"github.com/matthiaslubbertsen/melon/internal/places"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/server"
 	"github.com/matthiaslubbertsen/melon/internal/store"
@@ -106,6 +107,12 @@ func run() error {
 		slog.Warn("cannot count earlier events", "err", err)
 	} else if n > 0 {
 		slog.Info("counted earlier homework and feedback", "events", n)
+	}
+	if demo {
+		t := places.DemoTown
+		if err := db.EnsureSchoolPlaces(context.Background(), zermelo.DemoSchool, []store.SchoolPlace{{ID: t.ID, Name: t.Name, Municipality: t.Municipality, Province: t.Province, Lat: t.Lat, Lon: t.Lon}}); err != nil {
+			slog.Warn("cannot place the demo school", "err", err)
+		}
 	}
 	srv := &server.Server{
 		Core: svc, Store: db,

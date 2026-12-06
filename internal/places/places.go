@@ -136,3 +136,7 @@ func (c *Client) Lookup(ctx context.Context, id string) (Place, bool, error) {
 	}
 	return Place{}, false, nil
 }
+
+// DemoTown is where the demo school stands, so a demo server has a dot on its
+// map without asking PDOK. The id and point are PDOK's own for Barneveld.
+var DemoTown = Place{ID: "wpl-134b7b7d7d6796792b8939608c130b46", Name: "Barneveld", Municipality: "Barneveld", Province: "Gelderland", Lat: 52.14116473, Lon: 5.58285034}
