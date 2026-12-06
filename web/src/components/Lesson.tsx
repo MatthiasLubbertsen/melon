@@ -127,7 +127,7 @@ function TitleLine({ lesson, size = 'text-base' }: { lesson: Lesson; size?: stri
       {lesson.type === 'detention' && <Hourglass role="img" aria-label={lesson.label || t('detention')} className="mt-[0.2em] size-[1em] shrink-0 text-cantaloupe-ink" />}
       {cancelled && <Ban role="img" aria-label={t('cancelled')} className="mt-[0.2em] size-[1em] shrink-0 text-watermelon-ink" />}
       {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
-      <span className={cn('min-w-0 flex-1 truncate break-words md:line-clamp-2 md:whitespace-normal md:hyphens-auto', cancelled && 'text-muted-foreground')}>{hyphenate(lessonTitle(lesson, t), lang)}</span>
+      <span className={cn('min-w-0 flex-1 truncate break-words md:line-clamp-2 md:whitespace-normal md:hyphens-auto', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{hyphenate(lessonTitle(lesson, t), lang)}</span>
       {lesson.online && <Video role="img" aria-label={t('online')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
       {hw.length > 0 && (
         <NotebookPen
@@ -165,7 +165,7 @@ function MetaLine({ lesson, size = 'text-sm' }: { lesson: Lesson; size?: string 
   parts.push(...(teacherView ? [group, room] : [room, teacher, ...(changed('group') ? [group] : [])]))
   const shown = parts.filter((p) => p.text)
   return (
-    <span className={cn('block min-h-5 min-w-0 truncate leading-5 text-muted-foreground', size)}>
+    <span className={cn('block min-h-5 min-w-0 truncate leading-5 text-muted-foreground', lesson.status === 'cancelled' && 'line-through', size)}>
       {shown.map((p, i) => (
         <Fragment key={i}>
           {i > 0 && ' · '}
