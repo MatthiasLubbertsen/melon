@@ -931,7 +931,7 @@ components:
         type:
           type: string
           description: "Zermelo's appointment type. Common values: `lesson`, `exam`, `activity`, `choice`, `talk`, `other`. `detention` is an hour the account added itself (see *Detentions*); its `id` starts with `det_`."
-        title: { type: string, description: "A ready-to-show title: the subject names, or the note for activities." }
+        title: { type: string, description: "A ready-to-show title: the subject names, or the note for activities. An open choice slot (`type` `choice`, nothing picked yet) is called `Keuzeles, nog kiezen` (`Elective, still to choose` in English)." }
         subjects:
           type: array
           items: { $ref: "#/components/schemas/Subject" }
@@ -939,6 +939,10 @@ components:
           type: array
           items: { $ref: "#/components/schemas/Teacher" }
         locations: { type: array, items: { type: string } }
+        options:
+          type: array
+          description: "Only on an open choice slot: the lessons the student can choose from. Read-only; choosing happens in Zermelo. Absent on every other lesson."
+          items: { $ref: "#/components/schemas/ChoiceOption" }
         groups:
           type: array
           description: The lesson's groups (classes or clusters), by the name the account gave them, else Zermelo's code.
@@ -975,6 +979,23 @@ components:
           description: Homework the account wrote on this lesson. Always empty on someone else's schedule.
           items: { $ref: "#/components/schemas/Homework" }
         weekPlan: { type: string, description: "The link saved for this subject this week (see *Set a week plan link*), or empty. Always empty on someone else's schedule." }
+    ChoiceOption:
+      type: object
+      required: [id, title, start, end, subjects, teachers, locations, full, canEnroll]
+      properties:
+        id: { type: string }
+        title: { type: string, description: The subject names, as in `Lesson.title`. }
+        start: { type: string, format: date-time }
+        end: { type: string, format: date-time }
+        subjects:
+          type: array
+          items: { $ref: "#/components/schemas/Subject" }
+        teachers:
+          type: array
+          items: { $ref: "#/components/schemas/Teacher" }
+        locations: { type: array, items: { type: string } }
+        full: { type: boolean, description: Zermelo says no places are left. }
+        canEnroll: { type: [boolean, "null"], description: "Whether Zermelo lets the student pick this one right now; null when Zermelo does not say." }
     Homework:
       type: object
       required: [id, text, done, createdAt, updatedAt]

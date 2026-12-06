@@ -299,6 +299,26 @@ func (d Demo) LiveSchedule(_ context.Context, _, token, kind, code, week string)
 			lessons[i].LastModified = modified.Unix()
 		}
 		out = append(out, lessons...)
+		if day == 2 && kind == "student" {
+			// An open keuze-uur after the last lesson: an empty "choice" slot
+			// (no id, no subject) offering three lessons to pick in Zermelo.
+			// Its options get ids of their own, so the other lessons keep theirs.
+			p := first + len(lessons)
+			slot := Appointment{Type: "choice", StartSlot: &p, EndSlot: &p}
+			slot.Start, slot.End = at(p)
+			yes, no := true, false
+			free, full, places := 6, 0, 24
+			for i, o := range []struct {
+				subject, teacher, room string
+				free                   *int
+				allowed                *bool
+			}{{"ckv", "ozt", "A04", &free, &yes}, {"lo", "mul", "gym1", &full, &no}, {"mu", "dkr", "A02", &free, &yes}} {
+				opt := Appointment{ID: monday.Unix()/100 + 90001 + int64(i), Type: "lesson", StartSlot: &p, EndSlot: &p, Start: slot.Start, End: slot.End,
+					Subjects: []string{o.subject}, Teachers: []string{o.teacher}, Locations: []string{o.room}, AvailableSpace: o.free, Capacity: &places}
+				slot.Actions = append(slot.Actions, Action{Appointment: opt, Allowed: o.allowed})
+			}
+			out = append(out, slot)
+		}
 	}
 	return out, nil
 }

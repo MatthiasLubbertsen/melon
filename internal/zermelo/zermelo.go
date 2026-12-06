@@ -85,11 +85,31 @@ type Appointment struct {
 	// itself is an empty placeholder. On any other entry it lists lessons the
 	// student could swap to, which are not part of the schedule.
 	Actions []Action `json:"actions"`
+
+	// Only the lessons inside a live schedule's actions send these: how many
+	// places are left and how many there are. Nil when Zermelo does not say.
+	AvailableSpace *int `json:"availableSpace"`
+	Capacity       *int `json:"capacity"`
 }
 
-// Action is one lesson a live schedule entry points to.
+// Action is one lesson a live schedule entry points to. Allowed says whether
+// the student may enroll in it right now; nil when Zermelo does not say.
 type Action struct {
 	Appointment Appointment `json:"appointment"`
+	Allowed     *bool       `json:"allowed"`
+}
+
+// IsOpenChoice reports whether a live schedule entry is an empty slot that
+// still offers lessons to choose from (a "keuze-uur" the student has not
+// picked yet). Its actions are those lessons; they are options, not the
+// student's schedule.
+func IsOpenChoice(ap Appointment) bool {
+	return len(ap.Actions) > 0 && !strings.EqualFold(ap.Type, "conflict") && isEmptyPlaceholder(ap) && !allCancelled(ap.Actions)
+}
+
+// Full reports whether Zermelo says this lesson has no places left.
+func (ap Appointment) Full() bool {
+	return ap.AvailableSpace != nil && *ap.AvailableSpace <= 0 && ap.Capacity != nil && *ap.Capacity > 0
 }
 
 // expandConflicts replaces each placeholder with the lessons it stands for:

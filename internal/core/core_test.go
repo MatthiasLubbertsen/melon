@@ -123,3 +123,68 @@ func TestTestsAreNotActivities(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenChoiceSlot(t *testing.T) {
+	loc, _ := time.LoadLocation("Europe/Amsterdam")
+	yes, no := true, false
+	free, none, cap20 := 4, 0, 20
+	slot := zermelo.Appointment{Type: "choice", Start: 1796911800, End: 1796916600, Actions: []zermelo.Action{
+		{Appointment: zermelo.Appointment{ID: 31000001, Start: 1796911800, End: 1796916600, Subjects: []string{"ckv"}, Teachers: []string{"OZT"}, Locations: []string{"A04"}, AvailableSpace: &free, Capacity: &cap20}, Allowed: &yes},
+		{Appointment: zermelo.Appointment{ID: 31000002, Start: 1796911800, End: 1796916600, Subjects: []string{"lo"}, Teachers: []string{"mul"}, Locations: []string{"gym1"}, AvailableSpace: &none, Capacity: &cap20}, Allowed: &no},
+		{Appointment: zermelo.Appointment{ID: 31000003, Start: 1796911800, End: 1796916600, Subjects: []string{"mu"}, Locations: []string{"A02"}}},
+		{Appointment: zermelo.Appointment{ID: 31000004, Start: 1796911800, End: 1796916600, Subjects: []string{"tn"}, Cancelled: true}},
+	}}
+	teachers := map[string]string{"ozt": "E. Öztürk"}
+	overrides := map[string]string{"ckv": "Kunst"}
+
+	l := toLesson(slot, loc, "nl", overrides, nil, teachers, nil)
+	if l.Title != "Keuzeles, nog kiezen" || l.Type != "choice" || l.ID != "0" || len(l.Subjects) != 0 {
+		t.Errorf("nl slot = %q type %q id %q subjects %v, want the untouched placeholder titled 'Keuzeles, nog kiezen'", l.Title, l.Type, l.ID, l.Subjects)
+	}
+	if en := toLesson(slot, loc, "en", nil, nil, nil, nil); en.Title != "Elective, still to choose" {
+		t.Errorf("en title = %q", en.Title)
+	}
+	// The cancelled lesson is no option; the other three come through in order.
+	if len(l.Options) != 3 {
+		t.Fatalf("got %d options, want 3: %+v", len(l.Options), l.Options)
+	}
+	o := l.Options[0]
+	if o.ID != "31000001" || o.Title != "Kunst" || o.Subjects[0].Name != "Kunst" || o.Teachers[0].Name != "E. Öztürk" || o.Locations[0] != "A04" || o.Full || o.CanEnroll == nil || !*o.CanEnroll {
+		t.Errorf("first option = %+v", o)
+	}
+	if !o.Start.Equal(time.Unix(1796911800, 0)) || !o.End.Equal(time.Unix(1796916600, 0)) {
+		t.Errorf("first option times = %v - %v", o.Start, o.End)
+	}
+	if o := l.Options[1]; !o.Full || o.CanEnroll == nil || *o.CanEnroll || o.Teachers[0].Name != "mul" {
+		t.Errorf("second option = %+v, want full, not allowed, teacher code as name", o)
+	}
+	if o := l.Options[2]; o.Full || o.CanEnroll != nil || len(o.Teachers) != 0 {
+		t.Errorf("third option = %+v, want unknown enrolment and no teachers", o)
+	}
+}
+
+func TestOptionsOnlyOnOpenChoiceSlots(t *testing.T) {
+	loc := time.UTC
+	alt := zermelo.Action{Appointment: zermelo.Appointment{ID: 5, Subjects: []string{"sk"}}}
+	// A lesson that merely lists an alternative it could swap to.
+	l := toLesson(zermelo.Appointment{ID: 1, Type: "lesson", Subjects: []string{"wi"}, Actions: []zermelo.Action{alt}}, loc, "nl", nil, nil, nil, nil)
+	if l.Options != nil || l.Title == "Keuzeles, nog kiezen" {
+		t.Errorf("lesson with an alternative = %q options %+v, want no options", l.Title, l.Options)
+	}
+	// A choice the student already made is just that lesson.
+	l = toLesson(zermelo.Appointment{ID: 2, Type: "choice", Subjects: []string{"oo"}}, loc, "nl", map[string]string{"oo": "Onderzoek"}, nil, nil, nil)
+	if l.Title != "Onderzoek" || l.Options != nil {
+		t.Errorf("chosen slot = %q options %+v", l.Title, l.Options)
+	}
+	// Conflicts and dropped-out slots are expanded upstream into their lessons;
+	// should one reach here unexpanded, it gets no options either.
+	dropped := zermelo.Action{Appointment: zermelo.Appointment{ID: 6, Subjects: []string{"oo"}, Cancelled: true}}
+	for _, ap := range []zermelo.Appointment{
+		{Type: "conflict", Actions: []zermelo.Action{alt}},
+		{Type: "lesson", Cancelled: true, Actions: []zermelo.Action{dropped}},
+	} {
+		if l := toLesson(ap, loc, "nl", nil, nil, nil, nil); l.Options != nil {
+			t.Errorf("%s slot got options %+v", ap.Type, l.Options)
+		}
+	}
+}

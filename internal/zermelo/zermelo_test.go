@@ -177,3 +177,76 @@ func TestChildren(t *testing.T) {
 		})
 	}
 }
+
+// An open keuze-uur as Zermelo sends it (groevenbeek, Thursday 10 Dec 2026,
+// periods 8-9): an empty "choice" slot with no id, subjects, teachers or
+// locations, whose actions are the lessons the student can pick from. One
+// option is full, one may not be picked right now.
+const liveScheduleWithOpenChoice = `{"response":{"status":200,"data":[{"week":"202650","appointments":[
+	{"id":null,"appointmentType":"choice","startTimeSlot":8,"endTimeSlot":9,"start":1796911800,"end":1796916600,"subjects":[],"teachers":[],"locations":[],"cancelled":false,
+	 "status":[{"code":3001,"nl":"Je moet nog kiezen.","en":"You still need to choose."}],
+	 "actions":[
+		{"appointment":{"id":31000001,"appointmentType":"lesson","startTimeSlot":8,"endTimeSlot":9,"start":1796911800,"end":1796916600,"subjects":["ckv"],"teachers":["ozt"],"locations":["A04"],"availableSpace":4,"capacity":20,"cancelled":false},"allowed":true},
+		{"appointment":{"id":31000002,"appointmentType":"lesson","startTimeSlot":8,"endTimeSlot":9,"start":1796911800,"end":1796916600,"subjects":["lo"],"teachers":["mul"],"locations":["gym1"],"availableSpace":0,"capacity":24,"cancelled":false},"allowed":false},
+		{"appointment":{"id":31000003,"appointmentType":"lesson","startTimeSlot":8,"endTimeSlot":9,"start":1796911800,"end":1796916600,"subjects":["mu"],"teachers":["dkr"],"locations":["A02"],"cancelled":false}}
+	]}
+]}]}}`
+
+func TestLiveScheduleKeepsOpenChoiceWithItsOptions(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(liveScheduleWithOpenChoice))
+	}))
+	defer srv.Close()
+
+	h := NewHTTP()
+	h.BaseURL = func(string) string { return srv.URL }
+	got, err := h.LiveSchedule(context.Background(), "groevenbeek", "token", "student", "15315", "202650")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("got %d appointments, want the one choice slot: %+v", len(got), got)
+	}
+	slot := got[0]
+	if slot.ID != 0 || slot.Type != "choice" || len(slot.Subjects) != 0 {
+		t.Fatalf("slot = %+v, want the empty choice placeholder, not one of its options", slot)
+	}
+	if !IsOpenChoice(slot) {
+		t.Error("IsOpenChoice = false for an empty choice slot with options")
+	}
+	if len(slot.Actions) != 3 {
+		t.Fatalf("slot has %d actions, want 3", len(slot.Actions))
+	}
+	a0, a1, a2 := slot.Actions[0], slot.Actions[1], slot.Actions[2]
+	if a0.Appointment.Subjects[0] != "ckv" || a0.Allowed == nil || !*a0.Allowed || a0.Appointment.Full() {
+		t.Errorf("first option = %+v allowed %v, want ckv, allowed, not full", a0.Appointment, a0.Allowed)
+	}
+	if a1.Allowed == nil || *a1.Allowed || !a1.Appointment.Full() {
+		t.Errorf("second option allowed %v full %v, want not allowed and full", a1.Allowed, a1.Appointment.Full())
+	}
+	if a2.Allowed != nil || a2.Appointment.Full() {
+		t.Errorf("third option allowed %v full %v, want unknown and not full", a2.Allowed, a2.Appointment.Full())
+	}
+}
+
+func TestIsOpenChoice(t *testing.T) {
+	option := Action{Appointment: Appointment{ID: 1, Subjects: []string{"oo"}}}
+	dropped := Action{Appointment: Appointment{ID: 2, Subjects: []string{"oo"}, Cancelled: true}}
+	for _, tc := range []struct {
+		name string
+		ap   Appointment
+		want bool
+	}{
+		{"open choice slot", Appointment{Type: "choice", Actions: []Action{option}}, true},
+		{"empty slot of another type with options", Appointment{Type: "lesson", Actions: []Action{option, dropped}}, true},
+		{"conflict", Appointment{Type: "conflict", Actions: []Action{option}}, false},
+		{"dropped-out slot", Appointment{Type: "lesson", Actions: []Action{dropped}}, false},
+		{"lesson listing an alternative", Appointment{ID: 9, Type: "lesson", Subjects: []string{"wi"}, Actions: []Action{option}}, false},
+		{"choice already made", Appointment{ID: 9, Type: "choice", Subjects: []string{"oo"}}, false},
+		{"empty slot without options", Appointment{Type: "choice"}, false},
+	} {
+		if got := IsOpenChoice(tc.ap); got != tc.want {
+			t.Errorf("%s: IsOpenChoice = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

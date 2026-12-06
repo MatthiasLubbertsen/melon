@@ -7,10 +7,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle } from '@/components/ui/drawer'
 import { Chip } from '@/components/bits'
+import { ChoiceOptions } from '@/components/ChoiceOptions'
 import { LessonHomework } from '@/components/Homework'
 import { WeekPlan } from '@/components/WeekPlan'
 import { api, type Lesson } from '@/lib/api'
 import { formatDay, formatTime } from '@/lib/dates'
+import { lessonTitle } from '@/lib/choice'
 import { hyphenate } from '@/lib/hyphenate'
 import { useI18n, type Key } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
@@ -133,7 +135,7 @@ export function LessonCard({ lesson, isNow, onOpen }: { lesson: Lesson; isNow: b
       </span>
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
         <span className={cn('line-clamp-2 text-base leading-snug font-medium break-words hyphens-auto', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>
-          {hyphenate(lesson.title, lang)}
+          {hyphenate(lessonTitle(lesson, t), lang)}
         </span>
         {where && <span className={cn('truncate text-sm text-muted-foreground', cancelled && 'line-through')}>{where}</span>}
         {(lesson.status !== 'scheduled' || lesson.type !== 'lesson' || lesson.online || isNow || lesson.homework.length > 0) && (
@@ -265,7 +267,7 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
       <span className="grid min-w-0 flex-1 auto-rows-fr">
         <button type="button" onClick={() => onOpen(lesson)} data-lesson={lesson.id} data-status={lesson.status} className={cn(half, 'hover:bg-muted/50')}>
           <span className={cn('truncate text-[0.95rem] leading-snug font-medium', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>
-            {hyphenate(lesson.title, lang)}
+            {hyphenate(lessonTitle(lesson, t), lang)}
           </span>
           {where && <span className={cn('truncate text-xs text-muted-foreground', cancelled && 'line-through')}>{where}</span>}
           {(lesson.status !== 'scheduled' || lesson.type !== 'lesson' || lesson.online || isNow) && (
@@ -425,7 +427,7 @@ export function LessonDrawer({
         {l && (
           <div className="overflow-y-auto px-5 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <DrawerHeader className="items-start px-0 text-left">
-              <DrawerTitle className={cn('text-xl', l.status === 'cancelled' && 'line-through decoration-watermelon decoration-2')}>{l.title}</DrawerTitle>
+              <DrawerTitle className={cn('text-xl', l.status === 'cancelled' && 'line-through decoration-watermelon decoration-2')}>{lessonTitle(l, t)}</DrawerTitle>
               <DrawerDescription>
                 {formatDay(l.date, locale, { weekday: 'long', day: 'numeric', month: 'long' })}
                 {l.period ? ` · ${t('period', { n: l.period.from })}` : ''}
@@ -446,6 +448,7 @@ export function LessonDrawer({
               <Row icon={Users} label={t('group')} value={l.groups.join(', ')} />
               <Row icon={FileText} label={t('note')} value={l.note} />
             </div>
+            <ChoiceOptions lesson={l} accountId={accountId} />
             {l.onlineUrl && (
               <Button className="mt-2 h-11 w-full" render={<a href={l.onlineUrl} target="_blank" rel="noreferrer" />}>
                 <Video />
