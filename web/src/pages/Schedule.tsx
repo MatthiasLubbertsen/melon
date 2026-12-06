@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowDown, CalendarCheck, ChevronLeft, ChevronRight, CloudOff, Megaphone, Plus, RefreshCw, Settings, TriangleAlert, X } from 'lucide-react'
@@ -361,6 +361,30 @@ export function Schedule() {
   /** A long press is dragging: the page holds still and a sideways move is no swipe. */
   const held = useRef(false)
   const mainRef = useRef<HTMLElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  // Desktop: let the grid size itself once, then give every line the height of the tallest one, so all cards in the week are equally tall (up to a limit).
+  useLayoutEffect(() => {
+    const el = gridRef.current
+    if (!el) return
+    const fit = () => {
+      el.style.removeProperty('--rows')
+      if (!window.matchMedia('(min-width: 768px)').matches) return
+      const rows = getComputedStyle(el).gridTemplateRows.split(' ').map(parseFloat).slice(1)
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      const tallest = Math.min(Math.max(...rows, 0), rem * 1.1)
+      if (rows.length === 0 || !(tallest > 0)) return
+      el.style.setProperty('--rows', `auto repeat(${rows.length}, ${tallest}px)`)
+    }
+    fit()
+    let width = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      fit()
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
   const periodsAt = (x: number, y: number): PickedPeriods | null => {
     const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-pick-day]')
     return el ? { date: el.dataset.pickDay!, from: Number(el.dataset.pickFrom), to: Number(el.dataset.pickTo) } : null
@@ -678,8 +702,9 @@ export function Schedule() {
 
           {/* One grid for the week on desktop: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
           <div
-            style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.75rem,auto)')].join(' ') } as CSSProperties}
-            className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
+            ref={gridRef}
+            style={{ '--cols': days.length, '--rows-base': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.5rem,auto)')].join(' ') } as CSSProperties}
+            className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows,var(--rows-base))] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
           >
             {days.map((d, i) => {
               const ls = byDay.get(d) ?? []
