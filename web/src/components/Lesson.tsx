@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, Fragment, useContext, useEffect, useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Ban, CalendarPlus, ChevronDown, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
+import { ArrowRightLeft, Ban, CalendarPlus, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -31,6 +31,15 @@ function typeLabel(type: string): Key | null {
 function onlySaysCancelled(note: string): boolean {
   return /^(de(ze)?\s+)?(les|activiteit|afspraak)\s+(vervalt|is vervallen)\.?$/i.test(note.trim())
 }
+
+/** The text Zermelo adds to a lesson that its icons and coloured fields do not say. */
+function changeText(l: Lesson): string {
+  const note = l.status === 'changed' ? l.changeRest : l.changeNote
+  return !note || (l.status === 'cancelled' && onlySaysCancelled(note)) ? '' : note
+}
+
+/** Whether a lesson has more to read than its card shows: Zermelo's explanation or the scheduler's remark. */
+const hasRemark = (l: Lesson) => !!changeText(l) || (!!l.note && l.note !== l.title)
 
 /** Status chips: what changed is spelled out, never just a colour. */
 function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; homework?: boolean }) {
@@ -93,24 +102,127 @@ function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; h
  */
 export const TeacherView = createContext(false)
 
-/** The line under a lesson's title: groups or teachers, and the rooms. */
-function useWhere(lesson: Lesson) {
-  const teacher = useContext(TeacherView)
-  const who = teacher ? lesson.groups.join(', ') : lesson.teachers.map((x) => x.name).join(', ')
-  return (teacher ? [who, lesson.locations.join(', ')] : [lesson.locations.join(', '), who]).filter(Boolean).join(' · ')
+/** The period label of lessons that run on into each other: 7e–8e. */
+function usePeriodLabel() {
+  const { t } = useI18n()
+  return (from: number, to: number) => (from === to ? t('periodNumber', { n: from }) : t('periodRange', { from, to }))
 }
 
-export function LessonCard({ lesson, isNow, onOpen }: { lesson: Lesson; isNow: boolean; onOpen: () => void }) {
-  const { t, lang, locale } = useI18n()
+/** What a lesson changed, in the colour of the warning it used to be a pill for. */
+const changedInk = 'font-medium text-cantaloupe-ink'
+
+/**
+ * The line above the meta line: status icons first, then the title, then small
+ * icons for homework and online lessons, and an i when there is more to read
+ * in the drawer. One line on a phone, so a card
+ * never grows because of what is going on with the lesson.
+ */
+function TitleLine({ lesson, size = 'text-base' }: { lesson: Lesson; size?: string }) {
+  const { t, lang, plural } = useI18n()
+  const cancelled = lesson.status === 'cancelled'
+  const hw = lesson.homework
+  const hwDone = hw.length > 0 && hw.every((h) => h.done)
+  return (
+    <span className={cn('flex min-w-0 items-start gap-1.5 leading-snug font-medium', size)}>
+      {lesson.type === 'detention' && <Hourglass role="img" aria-label={lesson.label || t('detention')} className="mt-[0.2em] size-[1em] shrink-0 text-cantaloupe-ink" />}
+      {cancelled && <Ban role="img" aria-label={t('cancelled')} className="mt-[0.2em] size-[1em] shrink-0 text-watermelon-ink" />}
+      {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
+      <span className={cn('min-w-0 flex-1 truncate break-words md:line-clamp-2 md:whitespace-normal md:hyphens-auto', cancelled && 'text-muted-foreground')}>{hyphenate(lessonTitle(lesson, t), lang)}</span>
+      {lesson.online && <Video role="img" aria-label={t('online')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
+      {hw.length > 0 && (
+        <NotebookPen
+          role="img"
+          aria-label={hwDone ? t('homeworkDone') : plural('homeworkCount', hw.length)}
+          className={cn('mt-[0.2em] size-[1em] shrink-0', hwDone ? 'text-muted-foreground' : cancelled ? 'text-watermelon-ink' : 'text-honeydew-ink')}
+        />
+      )}
+      {hasRemark(lesson) && <Info role="img" aria-label={t('moreInfo')} className="mt-[0.2em] size-[1em] shrink-0 text-muted-foreground" />}
+    </span>
+  )
+}
+
+/**
+ * Room and teacher (or class and room for a teacher), as one line. What
+ * changed is coloured in place: the room reads "206 (was 216)", a new teacher
+ * is just coloured. The line is always there, so cards have one height.
+ */
+function MetaLine({ lesson, size = 'text-sm' }: { lesson: Lesson; size?: string }) {
+  const { t } = useI18n()
+  const teacherView = useContext(TeacherView)
+  const changed = (c: 'teacher' | 'location' | 'group' | 'time') => lesson.status === 'changed' && lesson.changes.includes(c)
+  const was = (c: 'teacher' | 'location' | 'group' | 'time') => (lesson.previous?.[c] ? ` ${t('wasValue', { value: lesson.previous[c] })}` : '')
+  type Part = { text: string; change?: 'teacher' | 'location' | 'group' }
+  const label = typeLabel(lesson.type)
+  const groups = lesson.groups.join(', ')
+  const parts: Part[] = [
+    ...(label ? [{ text: t(label) }] : []),
+    ...(lesson.type === 'detention' && lesson.label && lesson.label !== lesson.title ? [{ text: lesson.label }] : []),
+  ]
+  const room: Part = { text: lesson.locations.join(', ') + (changed('location') ? was('location') : ''), change: changed('location') ? 'location' : undefined }
+  const teacher: Part = { text: lesson.teachers.map((x) => x.name).join(', '), change: changed('teacher') ? 'teacher' : undefined }
+  const group: Part = { text: groups + (changed('group') ? was('group') : ''), change: changed('group') ? 'group' : undefined }
+  // A teacher wants to see which class comes; a student only sees the class when it changed.
+  parts.push(...(teacherView ? [group, room] : [room, teacher, ...(changed('group') ? [group] : [])]))
+  const shown = parts.filter((p) => p.text)
+  return (
+    <span className={cn('block min-h-5 min-w-0 truncate leading-5 text-muted-foreground', size)}>
+      {shown.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && ' · '}
+          {p.change ? (
+            <span className={changedInk}>
+              {p.text}
+              <span className="sr-only"> ({t(`change_${p.change}` as Key)})</span>
+            </span>
+          ) : (
+            p.text
+          )}
+        </Fragment>
+      ))}
+    </span>
+  )
+}
+
+/** Period and times on the left of a card; moved times are coloured, like any changed field. */
+function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
+  const { t, locale } = useI18n()
+  const label = usePeriodLabel()
+  const last = to ?? lesson
+  const range = lesson.period && last.period && last.period.to !== lesson.period.from
+  const moved = lesson.status === 'changed' && lesson.changes.includes('time')
+  return (
+    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+      {lesson.period && (
+        <span className={cn('leading-none', lesson.status === 'cancelled' && 'text-muted-foreground')} aria-label={t('period', { n: lesson.period.from })}>
+          <span className={cn('font-semibold whitespace-nowrap tabular-nums', range ? 'text-base md:text-sm' : 'text-xl')}>{label(lesson.period.from, last.period?.to ?? lesson.period.to)}</span>
+        </span>
+      )}
+      <span className={cn('lesson-time text-[0.7rem] leading-tight tabular-nums', lesson.period && 'mt-1.5', moved ? changedInk : 'text-muted-foreground')}>
+        {formatTime(lesson.start, locale)}
+        {moved && <span className="sr-only"> ({t('change_time')})</span>}
+        <br />
+        {formatTime(last.end, locale)}
+      </span>
+    </span>
+  )
+}
+
+/**
+ * One lesson as a card: period and times, a title line and one meta line.
+ * `merged` is a run of identical lessons that follow each other (the same
+ * subject cancelled in two periods in a row), shown as one block.
+ */
+export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; merged?: Lesson[]; isNow: boolean; onOpen: () => void }) {
   const cancelled = lesson.status === 'cancelled'
   // A detention looks like a change: it is something extra you must not miss.
   const changed = lesson.status === 'changed' || lesson.type === 'detention'
-  const where = useWhere(lesson)
+  const last = merged?.[merged.length - 1]
   return (
     <button
       type="button"
       onClick={onOpen}
       data-lesson={lesson.id}
+      data-lessons={merged?.map((l) => l.id).join(' ')}
       data-status={lesson.type === 'detention' ? 'detention' : lesson.status}
       className={cn(
         'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-3.5',
@@ -121,31 +233,10 @@ export function LessonCard({ lesson, isNow, onOpen }: { lesson: Lesson; isNow: b
     >
       {/* The coloured edge makes changes visible while scrolling. */}
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', cancelled ? 'bg-watermelon' : changed ? 'bg-cantaloupe' : isNow ? 'bg-honeydew' : 'bg-transparent')} />
-      <span className="flex w-11 shrink-0 flex-col items-center justify-center text-center md:w-10">
-        {lesson.period && (
-          <span className={cn('leading-none', cancelled && 'text-muted-foreground')} aria-label={t('period', { n: lesson.period.from })}>
-            <span className="text-xl font-semibold tabular-nums">{t('periodNumber', { n: lesson.period.from })}</span>
-          </span>
-        )}
-        <span className={cn('lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums', lesson.period && 'mt-1.5')}>
-          {formatTime(lesson.start, locale)}
-          <br />
-          {formatTime(lesson.end, locale)}
-        </span>
-      </span>
+      <TimeColumn lesson={lesson} to={last} />
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
-        <span className={cn('line-clamp-2 text-base leading-snug font-medium break-words hyphens-auto', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>
-          {hyphenate(lessonTitle(lesson, t), lang)}
-        </span>
-        {where && <span className={cn('truncate text-sm text-muted-foreground', cancelled && 'line-through')}>{where}</span>}
-        {(lesson.status !== 'scheduled' || lesson.type !== 'lesson' || lesson.online || isNow || lesson.homework.length > 0) && (
-          <span className="mt-0.5 flex min-w-0 flex-wrap gap-1.5">
-            <Chips lesson={lesson} isNow={isNow && !cancelled} homework />
-          </span>
-        )}
-        {/* On the week grid one long change text would make its row tall; the drawer has the full text. */}
-        {lesson.changeRest && !cancelled && <span className="text-sm text-cantaloupe-ink md:line-clamp-2">{lesson.changeRest}</span>}
-        {lesson.note && lesson.note !== lesson.title && <span className="truncate text-sm text-muted-foreground">{lesson.note}</span>}
+        <TitleLine lesson={lesson} />
+        <MetaLine lesson={lesson} />
       </span>
     </button>
   )
@@ -178,59 +269,39 @@ export function ReplacedCard({ appointment, cancelled, isNow, onOpen }: { appoin
 }
 
 /**
- * Lessons that overlap in time, shown as one card like Zermelo does. Tapping it
- * expands in place to show every lesson; each one still opens its own details.
+ * Lessons that overlap in time, shown as one card like Zermelo does. It stays
+ * one card of one height; tapping it opens the drawer, which lists every lesson.
  */
-export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isNow: (l: Lesson) => boolean; onOpen: (l: Lesson) => void }) {
+export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isNow: (l: Lesson) => boolean; onOpen: (l: Lesson[]) => void }) {
   const { t, locale } = useI18n()
-  const [expanded, setExpanded] = useState(false)
   const start = Math.min(...lessons.map((l) => new Date(l.start).getTime()))
   const end = Math.max(...lessons.map((l) => new Date(l.end).getTime()))
   const changed = lessons.some((l) => l.status === 'changed')
   const cancelled = lessons.every((l) => l.status === 'cancelled')
   const names = lessons.map((l) => l.title).join(', ')
   return (
-    <div className="grid gap-2" data-lessons={lessons.map((l) => l.id).join(' ')}>
-      <button
-        type="button"
-        onClick={() => setExpanded((e) => !e)}
-        aria-expanded={expanded}
-        className={cn(
-          'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left md:py-2 transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none',
-          changed && 'border-cantaloupe/60',
-          lessons.some(isNow) && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
-        )}
-      >
-        <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
-        <span className="flex w-11 shrink-0 flex-col items-center justify-center text-center lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
-          {formatTime(new Date(start).toISOString(), locale)}
-          <br />
-          {formatTime(new Date(end).toISOString(), locale)}
-        </span>
-        <span className="grid min-w-0 flex-1 content-center gap-1">
-          <span className="text-base leading-snug font-medium">{t('multiLessons', { n: lessons.length })}</span>
-          <span className="truncate text-sm text-muted-foreground">{names}</span>
-          <span className="sr-only">{t('multiExpand')}</span>
-        </span>
-        <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 self-center text-muted-foreground transition-transform', expanded && 'rotate-180')} />
-      </button>
-      {/* Rows animate from 0fr to 1fr, so the lessons slide open and closed instead of popping in. */}
-      <div
-        inert={!expanded}
-        className={cn(
-          '-mt-2 grid transition-[grid-template-rows,opacity,margin] duration-300 ease-out motion-reduce:transition-none',
-          expanded ? 'mt-0 grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
-        )}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <div className={cn('grid gap-2 border-l-2 border-border pl-3 transition-transform duration-300 ease-out motion-reduce:transition-none', expanded ? 'translate-y-0' : '-translate-y-2')}>
-            {lessons.map((l) => (
-              <LessonCard key={l.id} lesson={l} isNow={isNow(l)} onOpen={() => onOpen(l)} />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={() => onOpen(lessons)}
+      aria-haspopup="dialog"
+      data-lessons={lessons.map((l) => l.id).join(' ')}
+      className={cn(
+        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:py-2',
+        changed && 'border-cantaloupe/60',
+        lessons.some(isNow) && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
+      )}
+    >
+      <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
+      <span className="lesson-time flex w-11 shrink-0 flex-col items-center justify-center text-center text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
+        {formatTime(new Date(start).toISOString(), locale)}
+        <br />
+        {formatTime(new Date(end).toISOString(), locale)}
+      </span>
+      <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
+        <span className="truncate text-base leading-snug font-medium">{t('multiLessons', { n: lessons.length })}</span>
+        <span className="block min-h-5 truncate text-sm leading-5 text-muted-foreground">{names}</span>
+      </span>
+    </button>
   )
 }
 
@@ -242,7 +313,6 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
 export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesson; detentions: Lesson[]; isNow: boolean; onOpen: (l: Lesson) => void }) {
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const where = useWhere(lesson)
   const half = 'grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:px-2.5 md:py-1.5'
   return (
     <div
@@ -252,29 +322,13 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
       )}
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-cantaloupe" />
-      <span className="flex w-11 shrink-0 flex-col items-center justify-center py-2.5 pl-4 text-center box-content md:w-10 md:pl-3.5">
-        {lesson.period && (
-          <span className={cn('leading-none', cancelled && 'text-muted-foreground')} aria-label={t('period', { n: lesson.period.from })}>
-            <span className="text-xl font-semibold tabular-nums">{t('periodNumber', { n: lesson.period.from })}</span>
-          </span>
-        )}
-        <span className={cn('lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums', lesson.period && 'mt-1.5')}>
-          {formatTime(lesson.start, locale)}
-          <br />
-          {formatTime(lesson.end, locale)}
-        </span>
+      <span className="box-content flex shrink-0 py-2.5 pl-4 md:pl-3.5">
+        <TimeColumn lesson={lesson} />
       </span>
       <span className="grid min-w-0 flex-1 auto-rows-fr">
         <button type="button" onClick={() => onOpen(lesson)} data-lesson={lesson.id} data-status={lesson.status} className={cn(half, 'hover:bg-muted/50')}>
-          <span className={cn('truncate text-[0.95rem] leading-snug font-medium', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>
-            {hyphenate(lessonTitle(lesson, t), lang)}
-          </span>
-          {where && <span className={cn('truncate text-xs text-muted-foreground', cancelled && 'line-through')}>{where}</span>}
-          {(lesson.status !== 'scheduled' || lesson.type !== 'lesson' || lesson.online || isNow) && (
-            <span className="mt-0.5 flex min-w-0 flex-wrap gap-1">
-              <Chips lesson={lesson} isNow={isNow && !cancelled} />
-            </span>
-          )}
+          <TitleLine lesson={lesson} size="text-[0.95rem]" />
+          <MetaLine lesson={lesson} size="text-xs" />
         </button>
         {detentions.map((d) => {
           const sameTime = d.start === lesson.start && d.end === lesson.end
@@ -346,7 +400,8 @@ function NameEdit({ accountId, kind, code, name }: { accountId: string; kind: ke
   }
   const save = useMutation({ mutationFn: () => k.set(accountId, code, value), onSuccess: done })
   const reset = useMutation({ mutationFn: () => k.reset(accountId, code), onSuccess: done })
-  const id = `${kind}-${code}`
+  const uid = useId()
+  const id = `${uid}-${kind}-${code}`
   return (
     <form
       className="grid gap-1.5"
@@ -372,26 +427,29 @@ function NameEdit({ accountId, kind, code, name }: { accountId: string; kind: ke
   )
 }
 
-export function LessonDrawer({
-  lesson,
+/** Everything the drawer says about one lesson, from its status chips to the name editors. */
+function LessonDetails({
+  l,
   accountId,
-  onClose,
   own,
-  homework = true,
+  homework,
+  heading,
+  seen,
   onEditDetention,
   onAddToLesson,
+  onClose,
 }: {
-  lesson: Lesson | null
+  l: Lesson
   accountId: string
-  onClose: () => void
-  /** The account's own schedule, where homework can go. */
   own: boolean
-  /** Whether this account keeps homework at all: a parent does not. */
-  homework?: boolean
-  /** Opens the detention form to change this detention. */
+  homework: boolean
+  /** The lesson's own title and time, for when the drawer holds several lessons. */
+  heading?: boolean
+  /** Names already editable higher up in the drawer; they are not offered twice. */
+  seen: Set<string>
   onEditDetention?: (lesson: Lesson) => void
-  /** Opens the add form (the same one as the + in the header), filled in from this lesson. */
   onAddToLesson?: (lesson: Lesson) => void
+  onClose: () => void
 }) {
   const { t, locale } = useI18n()
   const qc = useQueryClient()
@@ -406,8 +464,8 @@ export function LessonDrawer({
     },
   })
   // The same link the calendar feed puts on every event: it opens this lesson in Melon.
-  const copyLink = async (l: Lesson) => {
-    const q = new URLSearchParams({ account: accountId, day: l.date, lesson: l.instance || l.id })
+  const copyLink = async (x: Lesson) => {
+    const q = new URLSearchParams({ account: accountId, day: x.date, lesson: x.instance || x.id })
     try {
       await navigator.clipboard.writeText(`${window.location.origin}/?${q.toString()}`)
       toast.success(t('linkCopied'))
@@ -415,84 +473,148 @@ export function LessonDrawer({
       toast.error(t('linkCopyFailed'))
     }
   }
-  // Keep the last lesson around so the sheet can animate out with content.
-  const [shown, setShown] = useState(lesson)
-  useEffect(() => {
-    if (lesson) setShown(lesson)
-  }, [lesson])
-  const l = lesson ?? shown
+  const subjects = l.subjects.filter((x) => !seen.has(`s-${x.code}`))
+  const teachers = l.teachers.filter((x) => !seen.has(`t-${x.code}`))
+  const groups = teacherView ? l.groupCodes.map((code, i) => ({ code, name: l.groups[i] ?? code })).filter((g) => !seen.has(`g-${g.code}`)) : []
+  const note = changeText(l)
   return (
-    <Drawer open={lesson !== null} onOpenChange={(o) => !o && onClose()} showSwipeHandle>
+    <>
+      {heading && (
+        <div className="mb-2">
+          <h3 className="text-lg leading-snug font-medium">{lessonTitle(l, t)}</h3>
+          <p className="text-sm text-muted-foreground">
+            {l.period ? `${t('period', { n: l.period.from })} · ` : ''}
+            {formatTime(l.start, locale)} – {formatTime(l.end, locale)}
+          </p>
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1.5">
+        <Chips lesson={l} />
+      </div>
+      {note && <p className={cn('mt-3 rounded-lg px-3 py-2 text-sm', l.status === 'cancelled' ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-cantaloupe-tint text-cantaloupe-ink')}>{note}</p>}
+      <div className="mt-2 divide-y">
+        <Row icon={Clock} label={t('time')} value={`${formatTime(l.start, locale)} – ${formatTime(l.end, locale)}`} />
+        <Row icon={MapPin} label={t('location')} value={l.locations.join(', ')} />
+        <Row icon={User} label={t('teacher')} value={l.teachers.map((x) => (x.name === x.code ? x.code : `${x.name} (${x.code})`)).join(', ')} />
+        <Row icon={Users} label={t('group')} value={l.groups.join(', ')} />
+        <Row icon={FileText} label={t('note')} value={l.note} />
+      </div>
+      <ChoiceOptions lesson={l} accountId={accountId} />
+      {l.onlineUrl && (
+        <Button className="mt-2 h-11 w-full" render={<a href={l.onlineUrl} target="_blank" rel="noreferrer" />}>
+          <Video />
+          {t('online')}
+        </Button>
+      )}
+      {own && (
+        <Button variant="outline" className="mt-2 h-11 w-full" onClick={() => copyLink(l)}>
+          <Link2 />
+          {t('copyLink')}
+        </Button>
+      )}
+      {l.type === 'detention' && (
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="outline" className="h-11" disabled={!onEditDetention} onClick={() => onEditDetention?.(l)}>
+            <Pencil />
+            {t('detentionEdit')}
+          </Button>
+          <Button variant="outline" className="h-11 text-watermelon-ink" disabled={remove.isPending} onClick={() => remove.mutate(l.id)}>
+            <Trash2 />
+            {t('detentionRemoveShort')}
+          </Button>
+        </div>
+      )}
+      {own && l.type !== 'detention' && l.subjects.length > 0 && <WeekPlan key={`plan-${l.id}`} lesson={l} accountId={accountId} />}
+      {own && homework && l.type !== 'detention' && <LessonHomework key={l.id} lesson={l} accountId={accountId} />}
+      {own && onAddToLesson && l.type !== 'detention' && (
+        <Button variant="outline" className={cn('h-11 w-full', homework ? 'mt-3' : 'mt-4')} onClick={() => onAddToLesson(l)}>
+          <CalendarPlus />
+          {t('addToLesson')}
+        </Button>
+      )}
+      {l.type !== 'detention' && subjects.length + teachers.length + groups.length > 0 && (
+        <div className="mt-4 grid gap-4 border-t pt-4">
+          {subjects.map((s) => (
+            <NameEdit key={`s-${s.code}`} accountId={accountId} kind="subject" code={s.code} name={s.name} />
+          ))}
+          {teachers.map((x) => (
+            <NameEdit key={`t-${x.code}`} accountId={accountId} kind="teacher" code={x.code} name={x.name} />
+          ))}
+          {groups.map((g) => (
+            <NameEdit key={`g-${g.code}`} accountId={accountId} kind="group" code={g.code} name={g.name} />
+          ))}
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * The sheet that opens from a card. One lesson shows all of its details; a
+ * "Meerdere afspraken" card or a merged block opens it with every lesson in
+ * it, one after the other, each with the same details.
+ */
+export function LessonDrawer({
+  lessons,
+  accountId,
+  onClose,
+  own,
+  homework = true,
+  onEditDetention,
+  onAddToLesson,
+}: {
+  lessons: Lesson[] | null
+  accountId: string
+  onClose: () => void
+  /** The account's own schedule, where homework can go. */
+  own: boolean
+  /** Whether this account keeps homework at all: a parent does not. */
+  homework?: boolean
+  /** Opens the detention form to change this detention. */
+  onEditDetention?: (lesson: Lesson) => void
+  /** Opens the add form (the same one as the + in the header), filled in from this lesson. */
+  onAddToLesson?: (lesson: Lesson) => void
+}) {
+  const { t, locale } = useI18n()
+  const label = usePeriodLabel()
+  // Keep the last lessons around so the sheet can animate out with content.
+  const [shown, setShown] = useState(lessons)
+  useEffect(() => {
+    if (lessons) setShown(lessons)
+  }, [lessons])
+  const ls = lessons ?? shown
+  const first = ls?.[0]
+  const many = !!ls && ls.length > 1
+  // Each name can be edited once, in the first lesson that has it.
+  const taken = new Set<string>()
+  const skips = (ls ?? []).map((x) => {
+    const skip = new Set(taken)
+    for (const k of [...x.subjects.map((y) => `s-${y.code}`), ...x.teachers.map((y) => `t-${y.code}`), ...x.groupCodes.map((c) => `g-${c}`)]) taken.add(k)
+    return skip
+  })
+  const periods = ls?.flatMap((x) => (x.period ? [x.period.from, x.period.to] : [])) ?? []
+  const from = Math.min(...periods)
+  const to = Math.max(...periods)
+  const sameTitle = !!ls && ls.every((x) => lessonTitle(x, t) === lessonTitle(ls[0], t))
+  return (
+    <Drawer open={lessons !== null} onOpenChange={(o) => !o && onClose()} showSwipeHandle>
       <DrawerContent className="mx-auto max-w-lg">
-        {l && (
+        {ls && first && (
           <div className="overflow-y-auto px-5 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             <DrawerHeader className="items-start px-0 text-left">
-              <DrawerTitle className={cn('text-xl', l.status === 'cancelled' && 'line-through decoration-watermelon decoration-2')}>{lessonTitle(l, t)}</DrawerTitle>
+              <DrawerTitle className={cn('text-xl', !many && first.status === 'cancelled' && 'line-through decoration-watermelon decoration-2')}>
+                {many ? (sameTitle ? lessonTitle(first, t) : t('multiLessons', { n: ls.length })) : lessonTitle(first, t)}
+              </DrawerTitle>
               <DrawerDescription>
-                {formatDay(l.date, locale, { weekday: 'long', day: 'numeric', month: 'long' })}
-                {l.period ? ` · ${t('period', { n: l.period.from })}` : ''}
+                {formatDay(first.date, locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+                {periods.length ? ` · ${many ? label(from, to) : t('period', { n: first.period!.from })}` : ''}
               </DrawerDescription>
             </DrawerHeader>
-            <div className="flex flex-wrap gap-1.5">
-              <Chips lesson={l} />
-            </div>
-            {(() => {
-              const note = l.status === 'changed' ? l.changeRest : l.changeNote
-              if (!note || (l.status === 'cancelled' && onlySaysCancelled(note))) return null
-              return <p className={cn('mt-3 rounded-lg px-3 py-2 text-sm', l.status === 'cancelled' ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-cantaloupe-tint text-cantaloupe-ink')}>{note}</p>
-            })()}
-            <div className="mt-2 divide-y">
-              <Row icon={Clock} label={t('time')} value={`${formatTime(l.start, locale)} – ${formatTime(l.end, locale)}`} />
-              <Row icon={MapPin} label={t('location')} value={l.locations.join(', ')} />
-              <Row icon={User} label={t('teacher')} value={l.teachers.map((x) => (x.name === x.code ? x.code : `${x.name} (${x.code})`)).join(', ')} />
-              <Row icon={Users} label={t('group')} value={l.groups.join(', ')} />
-              <Row icon={FileText} label={t('note')} value={l.note} />
-            </div>
-            <ChoiceOptions lesson={l} accountId={accountId} />
-            {l.onlineUrl && (
-              <Button className="mt-2 h-11 w-full" render={<a href={l.onlineUrl} target="_blank" rel="noreferrer" />}>
-                <Video />
-                {t('online')}
-              </Button>
-            )}
-            {own && (
-              <Button variant="outline" className="mt-2 h-11 w-full" onClick={() => copyLink(l)}>
-                <Link2 />
-                {t('copyLink')}
-              </Button>
-            )}
-            {l.type === 'detention' && (
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <Button variant="outline" className="h-11" disabled={!onEditDetention} onClick={() => onEditDetention?.(l)}>
-                  <Pencil />
-                  {t('detentionEdit')}
-                </Button>
-                <Button variant="outline" className="h-11 text-watermelon-ink" disabled={remove.isPending} onClick={() => remove.mutate(l.id)}>
-                  <Trash2 />
-                  {t('detentionRemoveShort')}
-                </Button>
-              </div>
-            )}
-            {own && l.type !== 'detention' && l.subjects.length > 0 && <WeekPlan key={`plan-${l.id}`} lesson={l} accountId={accountId} />}
-            {own && homework && l.type !== 'detention' && <LessonHomework key={l.id} lesson={l} accountId={accountId} />}
-            {own && onAddToLesson && l.type !== 'detention' && (
-              <Button variant="outline" className={cn('h-11 w-full', homework ? 'mt-3' : 'mt-4')} onClick={() => onAddToLesson(l)}>
-                <CalendarPlus />
-                {t('addToLesson')}
-              </Button>
-            )}
-            {l.type !== 'detention' && l.subjects.length + l.teachers.length + (teacherView ? l.groupCodes.length : 0) > 0 && (
-              <div className="mt-4 grid gap-4 border-t pt-4">
-                {l.subjects.map((s) => (
-                  <NameEdit key={`s-${s.code}`} accountId={accountId} kind="subject" code={s.code} name={s.name} />
-                ))}
-                {l.teachers.map((x) => (
-                  <NameEdit key={`t-${x.code}`} accountId={accountId} kind="teacher" code={x.code} name={x.name} />
-                ))}
-                {teacherView &&
-                  l.groupCodes.map((code, i) => <NameEdit key={`g-${code}`} accountId={accountId} kind="group" code={code} name={l.groups[i] ?? code} />)}
-              </div>
-            )}
+            {ls.map((l, i) => (
+              <section key={l.id} data-lesson-section={l.id} className={cn(many && i > 0 && 'mt-5 border-t pt-5')}>
+                <LessonDetails l={l} accountId={accountId} own={own} homework={homework} heading={many} seen={skips[i]} onEditDetention={onEditDetention} onAddToLesson={onAddToLesson} onClose={onClose} />
+              </section>
+            ))}
           </div>
         )}
       </DrawerContent>

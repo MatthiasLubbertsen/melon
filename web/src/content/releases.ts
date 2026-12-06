@@ -1,4 +1,4 @@
-import { ArrowUpToLine, CalendarClock, CalendarPlus, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, MoveHorizontal, NotebookPen, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, CalendarPlus, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, MoveHorizontal, NotebookPen, Rows3, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,13 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'compact-lesson-cards',
+    date: '2026-12-06',
+    icon: Rows3,
+    nl: 'Lessen zijn compacter: wat er veranderd is, zie je direct op het lesblokje.',
+    en: 'Lessons are more compact: you see what changed right on the card.',
+  },
   {
     id: 'swipe-week-strip',
     date: '2026-12-06',

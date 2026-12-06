@@ -52,8 +52,12 @@ export function detentionSlots(times: Map<number, { start: number; end: number }
 export const isDetention = (l: Lesson) => l.type === 'detention'
 
 export type Cell =
-  /** groups can be empty when only detentions fill the periods. */
-  | { kind: 'lessons'; groups: Lesson[][]; detentions: Lesson[]; from: number; to: number; start: number; end: number }
+  /**
+   * groups can be empty when only detentions fill the periods. `merged` is set
+   * when the cell is a run of identical changed lessons (the same subject
+   * cancelled in two periods in a row); groups then holds them as one group.
+   */
+  | { kind: 'lessons'; groups: Lesson[][]; detentions: Lesson[]; from: number; to: number; start: number; end: number; merged?: Lesson[] }
   | { kind: 'free'; period: number }
 
 export type DayLayout = {
@@ -67,6 +71,34 @@ export type DayLayout = {
 
 /** A gap shorter than this is changing rooms, not a break. */
 const MIN_BREAK = 5
+
+const sameList = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i])
+
+/**
+ * Whether two lessons are the same lesson with the same change, so that
+ * showing them one after the other would say everything twice: the same
+ * subject, room, teacher and class, cancelled or changed in the same way, and
+ * no break between them. Lessons nothing happens to are never merged.
+ */
+export function mergeable(a: Lesson, b: Lesson): boolean {
+  if (a.status === 'scheduled' || a.status !== b.status || a.type !== 'lesson' || b.type !== 'lesson') return false
+  if (!a.period || !b.period || a.period.to + 1 !== b.period.from) return false
+  const gap = minuteOfDay(b.start) - minuteOfDay(a.end)
+  if (a.date !== b.date || gap < 0 || gap >= MIN_BREAK) return false
+  return (
+    a.title === b.title &&
+    sameList(a.subjects.map((x) => x.code), b.subjects.map((x) => x.code)) &&
+    sameList(a.teachers.map((x) => x.code), b.teachers.map((x) => x.code)) &&
+    sameList(a.locations, b.locations) &&
+    sameList(a.groupCodes, b.groupCodes) &&
+    sameList(a.changes, b.changes) &&
+    JSON.stringify(a.previous) === JSON.stringify(b.previous) &&
+    a.changeNote === b.changeNote &&
+    a.note === b.note &&
+    a.online === b.online &&
+    a.optional === b.optional
+  )
+}
 
 export type WeekLayout = {
   first: number
@@ -137,7 +169,7 @@ export function layoutWeek(byDay: Map<string, Lesson[]>, days: string[], shortDa
     return null
   }
 
-  type Run = { groups: Lesson[][]; detentions: Lesson[]; from: number; to: number }
+  type Run = { groups: Lesson[][]; detentions: Lesson[]; from: number; to: number; merged?: Lesson[] }
   let first = Infinity
   let last = -Infinity
   const placed = new Map<string, Run[]>()
@@ -192,6 +224,17 @@ export function layoutWeek(byDay: Map<string, Lesson[]>, days: string[], shortDa
       } else runs.push(r)
     }
     runs.sort((x, y) => x.from - y.from)
+    // The same lesson with the same change in periods that follow each other becomes one block.
+    for (let k = runs.length - 1; k > 0; k--) {
+      const a = runs[k - 1]
+      const b = runs[k]
+      const only = (r: Run) => (r.detentions.length === 0 && (r.merged ?? (r.groups.length === 1 && r.groups[0].length === 1 ? r.groups[0] : null))) || null
+      const x = only(a)
+      const y = only(b)
+      if (!x || !y || a.to + 1 !== b.from || !mergeable(x[x.length - 1], y[0])) continue
+      const lessons = [...x, ...y]
+      runs.splice(k - 1, 2, { groups: [lessons], detentions: [], from: a.from, to: b.to, merged: lessons })
+    }
     for (const r of runs) {
       first = Math.min(first, r.from)
       last = Math.max(last, r.to)
@@ -219,6 +262,7 @@ export function layoutWeek(byDay: Map<string, Lesson[]>, days: string[], shortDa
         to: run.to,
         start: Math.min(...all.map((l) => minuteOfDay(l.start))),
         end: Math.max(...all.map((l) => minuteOfDay(l.end))),
+        merged: run.merged,
       })
       next = run.to + 1
     }

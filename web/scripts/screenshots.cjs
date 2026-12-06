@@ -122,11 +122,11 @@ async function main() {
     await shot(`26-homework-moved-${theme}`)
     await page.locator('[data-slot="drawer-popup"]').locator('li button').first().click()
     await page.locator('[data-slot="drawer-popup"]').waitFor({ state: 'detached' })
-    await page.getByText('Huiswerk', { exact: true }).locator('visible=true').first().waitFor()
+    await page.getByRole('img', { name: 'Huiswerk' }).locator('visible=true').first().waitFor()
     await shot(`27-homework-on-lesson-${theme}`)
 
     // A week plan link for the subject, shown on each of its lessons that week.
-    await page.locator('[data-status]:visible', { hasText: 'Huiswerk' }).first().click()
+    await page.locator('[data-status]:visible').filter({ has: page.getByRole('img', { name: 'Huiswerk' }) }).first().click()
     await drawer.waitFor()
     await drawer.getByRole('button', { name: 'Weekplanning toevoegen' }).click()
     await drawer.getByRole('textbox', { name: /Weekplanning/ }).fill('https://jfc.itslearning.com/plans/courses/32813/plan/413396')
@@ -590,6 +590,51 @@ async function main() {
     await page.locator(`[data-lesson="${lessonId}"]:visible`).first().scrollIntoViewIfNeeded()
     if (!(await shared.first().innerText().catch(() => '')).includes('SO')) problems.push('the label of an appointment added to a lesson is not on its card')
     await shot(`26-add-to-lesson-schedule-${theme}`)
+    await context.close()
+  }
+
+  // Compact lesson cards: one fixed height, changes coloured in place, icons before the title.
+  // Every case lives in the demo week: a room change (ma), the short day (di), a test with a room
+  // change (wo), a test, a moved lesson and a Zermelo remark (do), two cancelled lessons that
+  // become one block (vr) and "Meerdere afspraken" (ma), whose drawer lists each appointment.
+  for (const [theme, viewport] of [['light', phone], ['dark', desktop]]) {
+    console.log(`compact cards, ${theme}`)
+    const { context, page, shot } = await session({ viewport, theme })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    const drawer = page.locator('[data-slot="drawer-popup"]')
+    const closeDrawer = async () => {
+      await page.keyboard.press('Escape')
+      await drawer.waitFor({ state: 'detached' })
+    }
+    const phoneView = viewport.width < 600
+    if (phoneView) {
+      for (const [i, name] of [[0, 'mon'], [1, 'tue-short'], [2, 'wed'], [3, 'thu'], [4, 'fri-merged']]) {
+        await page.locator('nav [data-day]').nth(i).click()
+        await page.waitForTimeout(300)
+        await shot(`60-cards-${name}-${theme}`)
+      }
+      await page.locator('nav [data-day]').nth(0).click()
+    } else {
+      await shot(`60-cards-week-${theme}`)
+    }
+    // "Meerdere afspraken" opens the drawer instead of expanding in the schedule.
+    await page.locator('[data-lessons]:visible', { hasText: 'Meerdere afspraken' }).first().click()
+    await drawer.waitFor()
+    await shot(`61-multiple-drawer-${theme}`)
+    await closeDrawer()
+    // The merged block: both lessons, one drawer.
+    if (phoneView) await page.locator('nav [data-day]').nth(4).click()
+    await page.locator('button[data-lessons][data-status="cancelled"]:visible').first().click()
+    await drawer.waitFor()
+    await shot(`62-merged-drawer-${theme}`)
+    await closeDrawer()
+    // The i on a card: the full text is in the drawer.
+    if (phoneView) await page.locator('nav [data-day]').nth(3).click()
+    await page.locator('[data-lesson]:visible').filter({ has: page.getByRole('img', { name: 'Meer uitleg in de details' }) }).first().click()
+    await drawer.waitFor()
+    await shot(`63-remark-drawer-${theme}`)
     await context.close()
   }
 
