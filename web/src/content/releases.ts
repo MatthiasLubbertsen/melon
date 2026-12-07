@@ -20,8 +20,8 @@ export const releases: Release[] = [
     id: 'compact-lesson-cards',
     date: '2026-12-06',
     icon: Rows3,
-    nl: 'Lessen zijn compacter: wat er veranderd is, zie je direct op het lesblokje.',
-    en: 'Lessons are more compact: you see what changed right on the card.',
+    nl: 'Je rooster ziet er gelijker uit en wijzigingen zie je direct op het lesblokje.',
+    en: 'Your timetable looks more even, and changes show right on the lesson card.',
   },
   {
     id: 'swipe-week-strip',

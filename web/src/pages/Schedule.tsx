@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowDown, CalendarCheck, ChevronLeft, ChevronRight, CloudOff, Megaphone, Plus, RefreshCw, Settings, TriangleAlert, X } from 'lucide-react'
@@ -10,8 +10,8 @@ import { savedWeeks, useUnreachable } from '@/lib/offline'
 import { CodeLookup } from '@/components/CodeLookup'
 import { DetentionDialog, type PickedPeriods } from '@/components/DetentionForm'
 import { HomeworkMenu } from '@/components/Homework'
-import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard, TeacherView } from '@/components/Lesson'
-import { detentionSlots, isDetention, layoutWeek, type Cell } from '@/lib/layoutWeek'
+import { LessonCard, LessonDrawer, LessonGroup, ReplacedCard, SplitCard, TeacherView, UsualTimes } from '@/components/Lesson'
+import { detentionSlots, isDetention, isSO, layoutWeek, type Cell } from '@/lib/layoutWeek'
 import { LinkDialog } from '@/components/LinkForm'
 import { Logo } from '@/components/Logo'
 import { PeopleSearch } from '@/components/PeopleSearch'
@@ -361,6 +361,30 @@ export function Schedule() {
   /** A long press is dragging: the page holds still and a sideways move is no swipe. */
   const held = useRef(false)
   const mainRef = useRef<HTMLElement>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+  // Desktop: let the grid size itself once, then give every line the height of the tallest one, so all cards in the week are equally tall (up to a limit).
+  useLayoutEffect(() => {
+    const el = gridRef.current
+    if (!el) return
+    const fit = () => {
+      el.style.removeProperty('--rows')
+      if (!window.matchMedia('(min-width: 768px)').matches) return
+      const rows = getComputedStyle(el).gridTemplateRows.split(' ').map(parseFloat).slice(1)
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+      const tallest = Math.min(Math.max(...rows, 0), rem * 1.1)
+      if (rows.length === 0 || !(tallest > 0)) return
+      el.style.setProperty('--rows', `auto repeat(${rows.length}, ${tallest}px)`)
+    }
+    fit()
+    let width = el.clientWidth
+    const ro = new ResizeObserver(() => {
+      if (el.clientWidth === width) return
+      width = el.clientWidth
+      fit()
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
   const periodsAt = (x: number, y: number): PickedPeriods | null => {
     const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-pick-day]')
     return el ? { date: el.dataset.pickDay!, from: Number(el.dataset.pickFrom), to: Number(el.dataset.pickTo) } : null
@@ -579,7 +603,8 @@ export function Schedule() {
             </div>
           </div>
           {/* Desktop day headers live in the sticky header, so the days stay visible while scrolling the week. */}
-          <div aria-hidden="true" className="hidden gap-3 pt-1 pb-2 md:grid md:grid-flow-col md:auto-cols-fr">
+          <div aria-hidden="true" style={{ '--cols': days.length } as CSSProperties} className="hidden gap-3 pt-1 pb-2 md:grid md:grid-cols-[3.25rem_repeat(var(--cols),minmax(0,1fr))]">
+            <span />
             {days.map((d) => (
               <div key={d} className={cn('flex min-w-0 items-baseline gap-1.5 rounded-lg px-2 py-1 text-sm font-medium', d === todayStr && 'bg-primary text-primary-foreground')}>
                 <span className="first-letter:uppercase">{formatDay(d, locale, { weekday: 'short' })}</span>
@@ -594,6 +619,7 @@ export function Schedule() {
           </div>
         </header>
 
+        <UsualTimes.Provider value={layout.times}>
         <main ref={mainRef} className={cn('grid gap-3 px-3 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] md:px-6', picking && 'pb-28')} onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} onPointerDown={onPickDown} onPointerMove={onPickMove}>
           {account.canViewOthers && <PeopleSearch accountId={account.id} onPick={setPerson} />}
           {!account.canViewOthers && account.role === 'employee' && <CodeLookup accountId={account.id} onPick={setPerson} />}
@@ -678,14 +704,26 @@ export function Schedule() {
 
           {/* One grid for the week on desktop: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
           <div
-            style={{ '--cols': days.length, '--rows': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.7rem,auto)')].join(' ') } as CSSProperties}
-            className={cn('grid gap-4 md:grid-cols-[repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows)] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
+            ref={gridRef}
+            style={{ '--cols': days.length, '--rows-base': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.5rem,auto)')].join(' ') } as CSSProperties}
+            className={cn('grid gap-4 md:grid-cols-[3.25rem_repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows,var(--rows-base))] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
           >
+            {!loading &&
+              [...layout.times].map(([p, tm]) => (
+                <div key={`usual-${p}`} aria-hidden="true" style={{ '--c': 1, '--r': lineAt(tm.start) + 1, '--s': spanBetween(tm.start, tm.end) } as CSSProperties} className="hidden min-w-0 flex-col items-center justify-center text-center md:flex md:[grid-column:1] md:[grid-row:var(--r)/span_var(--s)] md:pb-3">
+                  <span className="text-xl leading-none font-semibold tabular-nums">{t('periodNumber', { n: p })}</span>
+                  <span className="lesson-time mt-1.5 text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
+                    {hhmm(tm.start)}
+                    <br />
+                    {hhmm(tm.end)}
+                  </span>
+                </div>
+              ))}
             {days.map((d, i) => {
               const ls = byDay.get(d) ?? []
               const dl = layout.days.get(d)!
               // Line 1 holds the day headers; period rows start below them.
-              const at = (line: number, span = 1) => ({ '--c': i + 1, '--r': line + 1, '--s': span }) as CSSProperties
+              const at = (line: number, span = 1) => ({ '--c': i + 2, '--r': line + 1, '--s': span }) as CSSProperties
               return (
                 <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold')}>
                   {loading ? (
@@ -728,6 +766,9 @@ export function Schedule() {
                                 {c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 && c.groups[0][0].status === 'cancelled' ? (
                                   // The lesson is cancelled and an appointment took its place: show the appointment, with the lesson behind an i.
                                   c.detentions.map((d) => <ReplacedCard key={d.id} appointment={d} cancelled={c.groups[0][0]} isNow={isNow(d)} onOpen={setOpenLesson} />)
+                                ) : c.detentions.length > 0 && c.detentions.every(isSO) && c.groups.length === 1 && c.groups[0].length === 1 ? (
+                                  // A short test (SO) on one lesson: one card, with the test as an icon. Tapping it opens both.
+                                  <LessonCard lesson={c.groups[0][0]} so={c.detentions} isNow={isNow(c.groups[0][0])} onOpen={() => setOpenLessons([c.groups[0][0], ...c.detentions])} />
                                 ) : c.detentions.length > 0 && c.groups.length === 1 && c.groups[0].length === 1 ? (
                                   // One lesson with a detention on top of it: split the card, keep the period and time.
                                   <SplitCard lesson={c.groups[0][0]} detentions={c.detentions} isNow={isNow(c.groups[0][0])} onOpen={setOpenLesson} />
@@ -779,6 +820,7 @@ export function Schedule() {
             })}
           </div>
         </main>
+        </UsualTimes.Provider>
 
         {/* The open lesson follows the schedule, so homework added in the drawer shows up in it. */}
         <LessonDrawer lessons={openNow} accountId={account.id} own={!person} homework={account.role !== 'parent'} onClose={() => setOpenLesson(null)} onEditDetention={editDetention} onAddToLesson={addToLesson} />

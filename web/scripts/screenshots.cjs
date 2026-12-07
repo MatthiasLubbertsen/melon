@@ -537,14 +537,16 @@ async function main() {
     await shot(`23-detention-add-${theme}`)
     await dialog.getByRole('button', { name: 'Toevoegen' }).click()
     await dialog.waitFor({ state: 'detached' })
-    await page.locator('[data-status="detention"]:visible').first().waitFor()
+    // An SO folds into the lesson it sits on: one card, with the SO as an icon.
+    const soCard = page.locator('[data-so]:visible')
+    await soCard.first().waitFor()
     await page.mouse.move(phone.width / 2, phone.height - 10)
     await page.waitForFunction(() => !document.querySelector('[data-sonner-toast]'))
-    await page.locator('[data-status="detention"]:visible').first().scrollIntoViewIfNeeded()
-    if (!(await page.locator('[data-status="detention"]:visible').first().innerText()).includes('SO')) problems.push('the label of an appointment is not on its card')
+    await soCard.first().scrollIntoViewIfNeeded()
+    if ((await soCard.first().getByRole('img', { name: 'SO' }).count()) === 0) problems.push('the SO is not an icon on its lesson card')
     await shot(`24-detention-schedule-${theme}`)
     // Change it again from the lesson sheet: the form comes back filled in.
-    await page.locator('[data-status="detention"]:visible').first().click()
+    await soCard.first().click()
     await page.getByRole('button', { name: 'Aanpassen' }).click()
     const edit = page.getByRole('dialog', { name: 'Afspraak aanpassen' })
     await edit.waitFor()
@@ -583,12 +585,12 @@ async function main() {
     await shot(`26-add-to-lesson-form-${theme}`)
     await dialog.getByRole('button', { name: 'Toevoegen' }).click()
     await dialog.waitFor({ state: 'detached' })
-    // It shares the lesson's card, like one added with the + in the header.
-    const shared = page.locator(`[data-lesson="${lessonId}"]:visible`).locator('xpath=..').locator('[data-status="detention"]')
+    // An SO folds into the lesson's card, with the SO as an icon on it.
+    const shared = page.locator(`[data-lesson="${lessonId}"][data-so]:visible`)
     await shared.first().waitFor().catch(() => problems.push('an appointment added to a lesson is not on that lesson'))
     await page.waitForFunction(() => !document.querySelector('[data-sonner-toast]'))
     await page.locator(`[data-lesson="${lessonId}"]:visible`).first().scrollIntoViewIfNeeded()
-    if (!(await shared.first().innerText().catch(() => '')).includes('SO')) problems.push('the label of an appointment added to a lesson is not on its card')
+    if ((await shared.first().getByRole('img', { name: 'SO' }).count().catch(() => 0)) === 0) problems.push('the label of an appointment added to a lesson is not on its card')
     await shot(`26-add-to-lesson-schedule-${theme}`)
     await context.close()
   }

@@ -51,6 +51,9 @@ export function detentionSlots(times: Map<number, { start: number; end: number }
 /** A detention the account added itself, not something from Zermelo. */
 export const isDetention = (l: Lesson) => l.type === 'detention'
 
+/** A short written test the account entered itself (SO, "quiz" in English): it gets its own icon and folds into the lesson it sits on. */
+export const isSO = (l: Lesson) => isDetention(l) && /^(so|quiz|schriftelijke overhoring)$/i.test((l.label ?? '').trim())
+
 export type Cell =
   /**
    * groups can be empty when only detentions fill the periods. `merged` is set

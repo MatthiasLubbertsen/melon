@@ -1,6 +1,6 @@
 import { createContext, Fragment, useContext, useEffect, useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Ban, CalendarPlus, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
+import { ArrowRightLeft, Ban, CalendarPlus, ClipboardCheck, Clock, Link2, DoorOpen, FileText, GraduationCap, Hourglass, Info, MapPin, NotebookPen, Pencil, Trash2, User, Users, Video } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,6 +14,7 @@ import { api, type Lesson } from '@/lib/api'
 import { formatDay, formatTime } from '@/lib/dates'
 import { lessonTitle } from '@/lib/choice'
 import { hyphenate } from '@/lib/hyphenate'
+import { isSO, minuteOfDay } from '@/lib/layoutWeek'
 import { useI18n, type Key } from '@/lib/i18n'
 import { cn } from '@/lib/utils'
 
@@ -40,6 +41,14 @@ function changeText(l: Lesson): string {
 
 /** Whether a lesson has more to read than its card shows: Zermelo's explanation or the scheduler's remark. */
 const hasRemark = (l: Lesson) => !!changeText(l) || (!!l.note && l.note !== l.title)
+
+/** Words this long are set a little smaller on the week grid, so they fit a narrow column whole. */
+const LONG_WORD = 11
+
+/** The title as a card shows it. Only long words get soft hyphens, so "Toets wiskunde" wraps at the space and never inside "wiskunde". */
+function cardTitle(title: string, lang: string): string {
+  return title.replace(/[\p{L}]+/gu, (w) => (w.length >= LONG_WORD ? hyphenate(w, lang) : w))
+}
 
 /** Status chips: what changed is spelled out, never just a colour. */
 function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; homework?: boolean }) {
@@ -101,6 +110,8 @@ function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; h
  * their own name, so the cards then show the groups instead.
  */
 export const TeacherView = createContext(false)
+/** The usual times of each period. When set (the desktop week), period and times sit in a column left of the grid and a card only shows times that differ from it. */
+export const UsualTimes = createContext<Map<number, { start: number; end: number }> | null>(null)
 
 /** The period label of lessons that run on into each other: 7e–8e. */
 function usePeriodLabel() {
@@ -117,26 +128,54 @@ const changedInk = 'font-medium text-cantaloupe-ink'
  * in the drawer. One line on a phone, so a card
  * never grows because of what is going on with the lesson.
  */
-function TitleLine({ lesson, size = 'text-base' }: { lesson: Lesson; size?: string }) {
-  const { t, lang, plural } = useI18n()
+function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A short test entered for this lesson, shown as an icon. */ so?: Lesson[]; size?: string }) {
+  const { t, lang } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const hw = lesson.homework
-  const hwDone = hw.length > 0 && hw.every((h) => h.done)
+  const shown = lessonTitle(lesson, t)
+  // A very long name may take a third line on the week grid, where the card has the room.
+  const veryLong = shown.length >= 24
+  const icon = 'mt-[0.2em] size-[1em] shrink-0'
+  const quiz = isSO(lesson) ? lesson : so?.[0]
+  // The word next to the icon, unless the title already starts with it ("Toets wiskunde").
+  const words = [lesson.type === 'exam' ? t('type_exam') : '', quiz ? quiz.label || t('detention') : ''].filter((w) => w && !shown.toLowerCase().startsWith(w.toLowerCase()))
   return (
-    <span className={cn('flex min-w-0 items-start gap-1.5 leading-snug font-medium', size)}>
-      {lesson.type === 'detention' && <Hourglass role="img" aria-label={lesson.label || t('detention')} className="mt-[0.2em] size-[1em] shrink-0 text-cantaloupe-ink" />}
-      {cancelled && <Ban role="img" aria-label={t('cancelled')} className="mt-[0.2em] size-[1em] shrink-0 text-watermelon-ink" />}
-      {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
-      <span className={cn('min-w-0 flex-1 truncate break-words md:line-clamp-2 md:whitespace-normal md:hyphens-auto', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{hyphenate(lessonTitle(lesson, t), lang)}</span>
-      {lesson.online && <Video role="img" aria-label={t('online')} className="mt-[0.2em] size-[1em] shrink-0 text-honeydew-ink" />}
-      {hw.length > 0 && (
-        <NotebookPen
-          role="img"
-          aria-label={hwDone ? t('homeworkDone') : plural('homeworkCount', hw.length)}
-          className={cn('mt-[0.2em] size-[1em] shrink-0', hwDone ? 'text-muted-foreground' : cancelled ? 'text-watermelon-ink' : 'text-honeydew-ink')}
-        />
-      )}
-      {hasRemark(lesson) && <Info role="img" aria-label={t('moreInfo')} className="mt-[0.2em] size-[1em] shrink-0 text-muted-foreground" />}
+    // The i sits in the corner of the card (see InfoMark), so the line keeps room for it. When an icon's word
+    // (TOETS) leaves too little room for the title, the title moves to the line below instead of breaking.
+    <span className={cn('flex min-w-0 items-start gap-x-1.5 leading-snug font-medium', words.length > 0 && 'flex-wrap', hasRemark(lesson) && 'pr-5', size)}>
+      <span className="flex shrink-0 items-start gap-1.5 empty:hidden">
+        {lesson.type === 'detention' && !quiz && <Hourglass role="img" aria-label={lesson.label || t('detention')} className={cn(icon, 'text-cantaloupe-ink')} />}
+        {cancelled && <Ban role="img" aria-label={t('cancelled')} className={cn(icon, 'text-watermelon-ink')} />}
+        {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className={cn(icon, 'text-honeydew-ink')} />}
+        {quiz && <ClipboardCheck role="img" aria-label={quiz.label || t('detention')} className={cn(icon, 'text-honeydew-ink')} />}
+        {words.length > 0 && <span className="mt-[0.2rem] text-xs leading-snug font-semibold tracking-wide text-honeydew-ink uppercase">{words.join(' · ')}</span>}
+        {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
+      </span>
+      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] md:whitespace-normal', veryLong ? 'md:line-clamp-3' : 'md:line-clamp-2', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
+    </span>
+  )
+}
+
+/** The i for "there is more to read in the drawer": in the top right corner, the same distance from the top and from the right. */
+function InfoMark({ lesson }: { lesson: Lesson }) {
+  const { t } = useI18n()
+  if (!hasRemark(lesson)) return null
+  return <Info role="img" aria-label={t('moreInfo')} className="pointer-events-none absolute top-2 right-2 size-4 text-honeydew-ink" />
+}
+
+/** Homework on a card: a badge at its right edge, big enough to see at a glance. */
+function HomeworkBadge({ lessons, lowered }: { lessons: Lesson[]; /** The i is in the corner above it. */ lowered?: boolean }) {
+  const { t, plural } = useI18n()
+  const hw = lessons.flatMap((l) => l.homework)
+  if (hw.length === 0) return null
+  const done = hw.every((h) => h.done)
+  const lost = !done && lessons.every((l) => l.status === 'cancelled')
+  return (
+    <span
+      role="img"
+      aria-label={done ? t('homeworkDone') : plural('homeworkCount', hw.length)}
+      className={cn('grid size-9 shrink-0 place-items-center self-center rounded-full', lowered && 'translate-y-2', done ? 'bg-muted text-muted-foreground' : lost ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-honeydew-tint text-honeydew-ink')}
+    >
+      <NotebookPen aria-hidden="true" className="size-5" />
     </span>
   )
 }
@@ -152,11 +191,12 @@ function MetaLine({ lesson, size = 'text-sm' }: { lesson: Lesson; size?: string 
   const changed = (c: 'teacher' | 'location' | 'group' | 'time') => lesson.status === 'changed' && lesson.changes.includes(c)
   const was = (c: 'teacher' | 'location' | 'group' | 'time') => (lesson.previous?.[c] ? ` ${t('wasValue', { value: lesson.previous[c] })}` : '')
   type Part = { text: string; change?: 'teacher' | 'location' | 'group' }
-  const label = typeLabel(lesson.type)
+  // A test or SO has its icon; the word would only take room from the room and teacher.
+  const label = lesson.type === 'exam' ? null : typeLabel(lesson.type)
   const groups = lesson.groups.join(', ')
   const parts: Part[] = [
     ...(label ? [{ text: t(label) }] : []),
-    ...(lesson.type === 'detention' && lesson.label && lesson.label !== lesson.title ? [{ text: lesson.label }] : []),
+    ...(lesson.type === 'detention' && !isSO(lesson) && lesson.label && lesson.label !== lesson.title ? [{ text: lesson.label }] : []),
   ]
   const room: Part = { text: lesson.locations.join(', ') + (changed('location') ? was('location') : ''), change: changed('location') ? 'location' : undefined }
   const teacher: Part = { text: lesson.teachers.map((x) => x.name).join(', '), change: changed('teacher') ? 'teacher' : undefined }
@@ -190,8 +230,18 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   const last = to ?? lesson
   const range = lesson.period && last.period && last.period.to !== lesson.period.from
   const moved = lesson.status === 'changed' && lesson.changes.includes('time')
+  const usual = useContext(UsualTimes)
+  const a = lesson.period && usual?.get(lesson.period.from)
+  const z = last.period && usual?.get(last.period.to)
+  const standard = !!a && !!z && Math.abs(a.start - minuteOfDay(lesson.start)) < 2 && Math.abs(z.end - minuteOfDay(last.end)) < 2
   return (
-    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+    <>
+    {usual && !standard && (
+      <span className={cn('lesson-time absolute right-4 bottom-2.5 hidden text-xs leading-none font-semibold tabular-nums md:block', moved ? 'text-cantaloupe-ink' : 'text-foreground/70')}>
+        {formatTime(lesson.start, locale)}–{formatTime(last.end, locale)}
+      </span>
+    )}
+    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'md:hidden', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
       {lesson.period && (
         <span className={cn('leading-none', lesson.status === 'cancelled' && 'text-muted-foreground')} aria-label={t('period', { n: lesson.period.from })}>
           <span className={cn('font-semibold whitespace-nowrap tabular-nums', range ? 'text-base md:text-sm' : 'text-xl')}>{label(lesson.period.from, last.period?.to ?? lesson.period.to)}</span>
@@ -204,6 +254,7 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
         {formatTime(last.end, locale)}
       </span>
     </span>
+    </>
   )
 }
 
@@ -212,7 +263,7 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
  * `merged` is a run of identical lessons that follow each other (the same
  * subject cancelled in two periods in a row), shown as one block.
  */
-export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; merged?: Lesson[]; isNow: boolean; onOpen: () => void }) {
+export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Lesson; merged?: Lesson[]; /** Short tests entered for this lesson; they show as an icon on it. */ so?: Lesson[]; isNow: boolean; onOpen: () => void }) {
   const cancelled = lesson.status === 'cancelled'
   // A detention looks like a change: it is something extra you must not miss.
   const changed = lesson.status === 'changed' || lesson.type === 'detention'
@@ -222,10 +273,11 @@ export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; 
       type="button"
       onClick={onOpen}
       data-lesson={lesson.id}
-      data-lessons={merged?.map((l) => l.id).join(' ')}
+      data-lessons={merged || so ? [...(merged ?? [lesson]), ...(so ?? [])].map((l) => l.id).join(' ') : undefined}
+      data-so={so ? '' : undefined}
       data-status={lesson.type === 'detention' ? 'detention' : lesson.status}
       className={cn(
-        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-3.5',
+        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-[17.5px]',
         cancelled && 'border-watermelon/50',
         changed && 'border-cantaloupe/60',
         isNow && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
@@ -235,9 +287,11 @@ export function LessonCard({ lesson, merged, isNow, onOpen }: { lesson: Lesson; 
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', cancelled ? 'bg-watermelon' : changed ? 'bg-cantaloupe' : isNow ? 'bg-honeydew' : 'bg-transparent')} />
       <TimeColumn lesson={lesson} to={last} />
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
-        <TitleLine lesson={lesson} />
+        <TitleLine lesson={lesson} so={so} />
         <MetaLine lesson={lesson} />
       </span>
+      <HomeworkBadge lessons={merged ?? [lesson]} lowered={hasRemark(lesson)} />
+      <InfoMark lesson={lesson} />
     </button>
   )
 }
@@ -273,7 +327,12 @@ export function ReplacedCard({ appointment, cancelled, isNow, onOpen }: { appoin
  * one card of one height; tapping it opens the drawer, which lists every lesson.
  */
 export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isNow: (l: Lesson) => boolean; onOpen: (l: Lesson[]) => void }) {
+  const usual = useContext(UsualTimes)
   const { t, locale } = useI18n()
+  const label = usePeriodLabel()
+  const periods = lessons.flatMap((l) => (l.period ? [l.period.from, l.period.to] : []))
+  const from = Math.min(...periods)
+  const to = Math.max(...periods)
   const start = Math.min(...lessons.map((l) => new Date(l.start).getTime()))
   const end = Math.max(...lessons.map((l) => new Date(l.end).getTime()))
   const changed = lessons.some((l) => l.status === 'changed')
@@ -286,16 +345,24 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
       aria-haspopup="dialog"
       data-lessons={lessons.map((l) => l.id).join(' ')}
       className={cn(
-        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:py-2',
+        'relative flex min-h-[4.625rem] w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:py-2 md:pl-[17.5px]',
         changed && 'border-cantaloupe/60',
         lessons.some(isNow) && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
       )}
     >
       <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
-      <span className="lesson-time flex w-11 shrink-0 flex-col items-center justify-center text-center text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
-        {formatTime(new Date(start).toISOString(), locale)}
-        <br />
-        {formatTime(new Date(end).toISOString(), locale)}
+      {/* The same column as any lesson, period included, so this card is as tall as the others. */}
+      <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'md:hidden', periods.length && from !== to ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+        {periods.length > 0 && (
+          <span className="leading-none" aria-label={t('period', { n: from })}>
+            <span className={cn('font-semibold whitespace-nowrap tabular-nums', from !== to ? 'text-base md:text-sm' : 'text-xl')}>{label(from, to)}</span>
+          </span>
+        )}
+        <span className={cn('lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums', periods.length > 0 && 'mt-1.5')}>
+          {formatTime(new Date(start).toISOString(), locale)}
+          <br />
+          {formatTime(new Date(end).toISOString(), locale)}
+        </span>
       </span>
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
         <span className="truncate text-base leading-snug font-medium">{t('multiLessons', { n: lessons.length })}</span>
@@ -311,9 +378,10 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
  * below. Each half opens its own details.
  */
 export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesson; detentions: Lesson[]; isNow: boolean; onOpen: (l: Lesson) => void }) {
+  const usual = useContext(UsualTimes)
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const half = 'grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:px-2.5 md:py-1.5'
+  const half = 'relative grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:py-1.5 md:pr-2.5 md:pl-[17.5px]'
   return (
     <div
       className={cn(
@@ -322,13 +390,14 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
       )}
     >
       <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-cantaloupe" />
-      <span className="box-content flex shrink-0 py-2.5 pl-4 md:pl-3.5">
+      <span className={cn('box-content flex shrink-0 py-2.5 pl-4 md:pl-3.5', usual && 'md:hidden')}>
         <TimeColumn lesson={lesson} />
       </span>
       <span className="grid min-w-0 flex-1 auto-rows-fr">
         <button type="button" onClick={() => onOpen(lesson)} data-lesson={lesson.id} data-status={lesson.status} className={cn(half, 'hover:bg-muted/50')}>
           <TitleLine lesson={lesson} size="text-[0.95rem]" />
           <MetaLine lesson={lesson} size="text-xs" />
+          <InfoMark lesson={lesson} />
         </button>
         {detentions.map((d) => {
           const sameTime = d.start === lesson.start && d.end === lesson.end
@@ -488,7 +557,7 @@ function LessonDetails({
           </p>
         </div>
       )}
-      <div className="flex flex-wrap gap-1.5">
+      <div className="mt-3 flex flex-wrap gap-1.5 empty:hidden">
         <Chips lesson={l} />
       </div>
       {note && <p className={cn('mt-3 rounded-lg px-3 py-2 text-sm', l.status === 'cancelled' ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-cantaloupe-tint text-cantaloupe-ink')}>{note}</p>}

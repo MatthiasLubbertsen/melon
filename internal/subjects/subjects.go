@@ -25,7 +25,7 @@ var Defaults = map[string]Name{
 	"bte":  {"Beeldende vorming", "Visual arts"},
 	"bsm":  {"Bewegen, sport en maatschappij", "Sport and society"},
 	"ch":   {"Chinees", "Chinese"},
-	"ckv":  {"Culturele en kunstzinnige vorming", "Cultural and artistic education"},
+	"ckv":  {"CKV", "CKV"},
 	"dr":   {"Drama", "Drama"},
 	"da":   {"Dans", "Dance"},
 	"du":   {"Duits", "German"},
