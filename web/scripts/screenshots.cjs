@@ -556,7 +556,11 @@ async function main() {
     await shot(`25-detention-edit-${theme}`)
     await edit.getByRole('button', { name: 'Opslaan' }).click()
     await edit.waitFor({ state: 'detached' })
-    await page.getByText('B015').first().waitFor()
+    // The new room is in the lesson sheet; the card itself only shows it when the SO has a card of its own.
+    await page.mouse.move(phone.width / 2, phone.height - 10)
+    await soCard.first().scrollIntoViewIfNeeded()
+    await soCard.first().click()
+    await page.getByRole('dialog').getByText('B015').first().waitFor()
     await context.close()
   }
 
