@@ -223,6 +223,31 @@ function MetaLine({ lesson, size = 'text-sm' }: { lesson: Lesson; size?: string 
   )
 }
 
+/** Whether a lesson keeps the usual times of its periods (then the week's time column already says it). */
+function usesUsualTimes(lesson: Lesson, last: Lesson, usual: Map<number, { start: number; end: number }> | null) {
+  const a = lesson.period && usual?.get(lesson.period.from)
+  const z = last.period && usual?.get(last.period.to)
+  return !!a && !!z && Math.abs(a.start - minuteOfDay(lesson.start)) < 2 && Math.abs(z.end - minuteOfDay(last.end)) < 2
+}
+
+/**
+ * On the desktop week the time column on the left shows the usual times. A lesson at other times (a short day,
+ * or moved) shows its own: on the line of the room and teacher when the card is wide enough for all of it,
+ * otherwise on a line under it. Every card in the week is equally wide, so they all do the same.
+ */
+function OwnTimes({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
+  const { locale } = useI18n()
+  const usual = useContext(UsualTimes)
+  const last = to ?? lesson
+  if (!usual || usesUsualTimes(lesson, last, usual)) return null
+  const moved = lesson.status === 'changed' && lesson.changes.includes('time')
+  return (
+    <span className={cn('lesson-time hidden text-xs leading-5 font-semibold whitespace-nowrap tabular-nums md:ml-auto md:block md:pr-1 md:@max-[10.5rem]:basis-full md:@max-[10.5rem]:ml-0', moved ? 'text-cantaloupe-ink' : 'text-foreground/70')}>
+      {formatTime(lesson.start, locale)}–{formatTime(last.end, locale)}
+    </span>
+  )
+}
+
 /** Period and times on the left of a card; moved times are coloured, like any changed field. */
 function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   const { t, locale } = useI18n()
@@ -231,16 +256,7 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   const range = lesson.period && last.period && last.period.to !== lesson.period.from
   const moved = lesson.status === 'changed' && lesson.changes.includes('time')
   const usual = useContext(UsualTimes)
-  const a = lesson.period && usual?.get(lesson.period.from)
-  const z = last.period && usual?.get(last.period.to)
-  const standard = !!a && !!z && Math.abs(a.start - minuteOfDay(lesson.start)) < 2 && Math.abs(z.end - minuteOfDay(last.end)) < 2
   return (
-    <>
-    {usual && !standard && (
-      <span className={cn('lesson-time absolute right-4 bottom-2.5 hidden text-xs leading-none font-semibold tabular-nums md:block', moved ? 'text-cantaloupe-ink' : 'text-foreground/70')}>
-        {formatTime(lesson.start, locale)}–{formatTime(last.end, locale)}
-      </span>
-    )}
     <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'md:hidden', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
       {lesson.period && (
         <span className={cn('leading-none', lesson.status === 'cancelled' && 'text-muted-foreground')} aria-label={t('period', { n: lesson.period.from })}>
@@ -254,7 +270,6 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
         {formatTime(last.end, locale)}
       </span>
     </span>
-    </>
   )
 }
 
@@ -277,7 +292,7 @@ export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Less
       data-so={so ? '' : undefined}
       data-status={lesson.type === 'detention' ? 'detention' : lesson.status}
       className={cn(
-        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-[17.5px]',
+        '@container relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-[17.5px]',
         cancelled && 'border-watermelon/50',
         changed && 'border-cantaloupe/60',
         isNow && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
@@ -288,7 +303,10 @@ export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Less
       <TimeColumn lesson={lesson} to={last} />
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
         <TitleLine lesson={lesson} so={so} />
-        <MetaLine lesson={lesson} />
+        <span className="md:flex md:flex-wrap md:items-baseline md:gap-x-2">
+          <MetaLine lesson={lesson} />
+          <OwnTimes lesson={lesson} to={last} />
+        </span>
       </span>
       <HomeworkBadge lessons={merged ?? [lesson]} lowered={hasRemark(lesson)} />
       <InfoMark lesson={lesson} />
