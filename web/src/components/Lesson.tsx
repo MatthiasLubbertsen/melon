@@ -150,7 +150,7 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
         {cancelled && <Ban role="img" aria-label={t('cancelled')} className={cn(icon, 'text-watermelon-ink')} />}
         {lesson.type === 'exam' && <GraduationCap role="img" aria-label={t('type_exam')} className={cn(icon, 'text-honeydew-ink')} />}
         {quiz && <ClipboardCheck role="img" aria-label={quiz.label || t('detention')} className={cn(icon, 'text-honeydew-ink')} />}
-        {words.length > 0 && <span className="mt-[0.2rem] text-xs leading-snug font-semibold tracking-wide text-honeydew-ink uppercase">{words.join(' · ')}</span>}
+        {words.length > 0 && <span className="mt-[0.2rem] text-xs leading-snug font-semibold tracking-wide text-honeydew-ink uppercase wk:max-md:hidden">{words.join(' · ')}</span>}
         {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
       </span>
       <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] wk:whitespace-normal', veryLong ? 'wk:line-clamp-3' : 'wk:line-clamp-2', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{code ? (
