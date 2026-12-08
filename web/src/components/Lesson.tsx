@@ -232,8 +232,7 @@ function usesUsualTimes(lesson: Lesson, last: Lesson, usual: Map<number, { start
 
 /**
  * On the desktop week the time column on the left shows the usual times. A lesson at other times (a short day,
- * or moved) shows its own: on the line of the room and teacher when the card is wide enough for all of it,
- * otherwise on a line under it. Every card in the week is equally wide, so they all do the same.
+ * or moved) shows its own, on a line under the room and teacher, so it never runs into them.
  */
 function OwnTimes({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   const { locale } = useI18n()
@@ -242,7 +241,7 @@ function OwnTimes({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   if (!usual || usesUsualTimes(lesson, last, usual)) return null
   const moved = lesson.status === 'changed' && lesson.changes.includes('time')
   return (
-    <span className={cn('lesson-time hidden text-xs leading-5 font-semibold whitespace-nowrap tabular-nums md:ml-auto md:block md:pr-1 md:@max-[10.5rem]:basis-full md:@max-[10.5rem]:ml-0', moved ? 'text-cantaloupe-ink' : 'text-foreground/70')}>
+    <span className={cn('lesson-time hidden text-xs leading-4 font-semibold whitespace-nowrap tabular-nums md:block md:basis-full', moved ? 'text-cantaloupe-ink' : 'text-foreground/70')}>
       {formatTime(lesson.start, locale)}–{formatTime(last.end, locale)}
     </span>
   )
@@ -292,7 +291,7 @@ export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Less
       data-so={so ? '' : undefined}
       data-status={lesson.type === 'detention' ? 'detention' : lesson.status}
       className={cn(
-        '@container relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-[17.5px]',
+        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-[17.5px]',
         cancelled && 'border-watermelon/50',
         changed && 'border-cantaloupe/60',
         isNow && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
