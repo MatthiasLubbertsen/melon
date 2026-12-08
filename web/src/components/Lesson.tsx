@@ -136,6 +136,9 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
   const veryLong = shown.length >= 24
   const icon = 'mt-[0.2em] size-[1em] shrink-0'
   const quiz = isSO(lesson) ? lesson : so?.[0]
+  // A phone's week has five narrow columns: there a lesson goes by its subject's code (ne, gs), like Zermelo,
+  // so names are not broken in the middle. Anything that is not just a subject keeps its title.
+  const code = lesson.subjects.length === 1 && shown === lesson.subjects[0].name && lesson.subjects[0].code.length <= 6 ? lesson.subjects[0].code : ''
   // The word next to the icon, unless the title already starts with it ("Toets wiskunde").
   const words = [lesson.type === 'exam' ? t('type_exam') : '', quiz ? quiz.label || t('detention') : ''].filter((w) => w && !shown.toLowerCase().startsWith(w.toLowerCase()))
   return (
@@ -150,7 +153,15 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
         {words.length > 0 && <span className="mt-[0.2rem] text-xs leading-snug font-semibold tracking-wide text-honeydew-ink uppercase">{words.join(' · ')}</span>}
         {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
       </span>
-      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] wk:whitespace-normal', veryLong ? 'wk:line-clamp-3' : 'wk:line-clamp-2', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
+      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] wk:whitespace-normal', veryLong ? 'wk:line-clamp-3' : 'wk:line-clamp-2', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{code ? (
+          <>
+            <span className="wk:max-md:sr-only">{cardTitle(shown, lang)}</span>
+            <span aria-hidden="true" className="hidden wk:max-md:inline">{code}</span>
+          </>
+        ) : (
+          cardTitle(shown, lang)
+        )}
+      </span>
     </span>
   )
 }

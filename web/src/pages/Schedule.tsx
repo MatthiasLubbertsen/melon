@@ -866,7 +866,8 @@ export function Schedule() {
                             {pause && mine && nextStart !== undefined && (
                               <div style={{ ...at(lineAt(mine.end), spanBetween(mine.end, nextStart)), '--bh': `${pause.minutes * 0.08}rem` } as CSSProperties} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground dv:min-h-[var(--bh)] wk:max-md:gap-0.5 wk:max-md:px-0 wk:max-md:text-[0.55rem]')}>
                                 <span aria-hidden="true" className="h-px flex-1 bg-border" />
-                                {t('breakFor', { n: pause.minutes })}
+                                {/* Too narrow for words on a phone's week: the line says it. */}
+                                <span className="wk:max-md:hidden">{t('breakFor', { n: pause.minutes })}</span>
                                 <span aria-hidden="true" className="h-px flex-1 bg-border" />
                               </div>
                             )}
