@@ -47,7 +47,9 @@ type Server struct {
 	// Admins may open the admin dashboard (MELON_ADMINS).
 	Admins Admins
 	// Places finds towns for the statistics map (PDOK).
-	Places  places.Client
+	Places places.Client
+	// Notify sends push notifications through ntfy; nil when none is configured.
+	Notify  *core.Notifier
 	Static  fs.FS  // built web app
 	OpenAPI []byte // openapi.yaml
 
@@ -125,6 +127,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/app/oauth/approve", s.sessionOnly(s.handleOAuthApprove))
 	s.adminRoutes(mux)
 	s.feedbackRoutes(mux)
+	s.notifyRoutes(mux)
 
 	// OAuth 2.1 authorization server (for MCP clients).
 	for _, suffix := range []string{"", "/mcp"} {

@@ -407,6 +407,9 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, id, author string
 		writeErr(w, notFound(err))
 		return false
 	}
+	if fromAdmin {
+		s.notifyFeedbackReply(id, text)
+	}
 	return true
 }
 
