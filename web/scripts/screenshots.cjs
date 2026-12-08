@@ -644,6 +644,35 @@ async function main() {
     await context.close()
   }
 
+  // Week or day on any screen: a phone starts on the day and switches with one button, a wider screen
+  // starts on the week and shows both. The pick is kept after a reload, and a day on the week opens it.
+  for (const [name, viewport] of [['phone', phone], ['desktop', desktop]]) {
+    for (const theme of ['light', 'dark']) {
+      console.log(`week or day, ${name}, ${theme}`)
+      const { context, page, shot } = await session({ viewport, theme })
+      await page.goto(BASE)
+      await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+      await page.locator('[data-status]:visible').first().waitFor()
+      const onPhone = name === 'phone'
+      const want = onPhone ? 'week' : 'day'
+      await page.locator(`[data-view="${onPhone ? 'day' : 'week'}"]`).waitFor()
+      if (onPhone) await page.getByRole('button', { name: 'Week bekijken' }).click()
+      else await page.getByRole('button', { name: 'Dag', exact: true }).click()
+      await page.locator(`[data-view="${want}"] [data-status]:visible`).first().waitFor()
+      await shot(`70-view-${want}-${name}-${theme}`)
+      await page.reload()
+      await page.locator(`[data-view="${want}"] [data-status]:visible`).first().waitFor()
+      if (onPhone) {
+        await page.getByRole('button', { name: /openen$/ }).nth(2).click()
+        await page.locator('[data-view="day"] nav [aria-current="date"]').waitFor()
+      } else {
+        await page.getByRole('button', { name: 'Week', exact: true }).click()
+        await page.locator('[data-view="week"] [data-status]:visible').first().waitFor()
+      }
+      await context.close()
+    }
+  }
+
   console.log('desktop')
   const { context, page, shot } = await session({ viewport: desktop, theme: 'light' })
   await page.goto(BASE)

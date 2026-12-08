@@ -4,6 +4,9 @@
 @import "@fontsource-variable/lexend";
 
 @custom-variant dark (&:is(.dark *));
+/* The schedule's two views, set with data-view on the page: wk is the week grid (a column per day), dv one day at a time. */
+@custom-variant wk (&:where([data-view="week"], [data-view="week"] *));
+@custom-variant dv (&:where([data-view="day"], [data-view="day"] *));
 
 @theme inline {
     /* The melons. Each has a tint (quiet background) and an ink (text on that tint). */

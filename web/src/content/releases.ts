@@ -1,4 +1,4 @@
-import { ArrowUpToLine, CalendarClock, CalendarPlus, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, MoveHorizontal, NotebookPen, Rows3, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, CalendarClock, CalendarDays, CalendarPlus, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, MoveHorizontal, NotebookPen, Rows3, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -16,6 +16,13 @@ export type Release = {
  * is worth telling people about; it shows once, after they next open Melon.
  */
 export const releases: Release[] = [
+  {
+    id: 'week-day-toggle',
+    date: '2026-12-08',
+    icon: CalendarDays,
+    nl: 'Wissel tussen een week en een dag, op je telefoon en op je computer.',
+    en: 'Switch between the week and a single day, on your phone and your computer.',
+  },
   {
     id: 'compact-lesson-cards',
     date: '2026-12-06',

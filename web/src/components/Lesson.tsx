@@ -110,7 +110,7 @@ function Chips({ lesson, isNow, homework }: { lesson: Lesson; isNow?: boolean; h
  * their own name, so the cards then show the groups instead.
  */
 export const TeacherView = createContext(false)
-/** The usual times of each period. When set (the desktop week), period and times sit in a column left of the grid and a card only shows times that differ from it. */
+/** The usual times of each period. On the week view, period and times sit in a column left of the grid and a card only shows times that differ from it. */
 export const UsualTimes = createContext<Map<number, { start: number; end: number }> | null>(null)
 
 /** The period label of lessons that run on into each other: 7e–8e. */
@@ -141,7 +141,7 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
   return (
     // The i sits in the corner of the card (see InfoMark), so the line keeps room for it. When an icon's word
     // (TOETS) leaves too little room for the title, the title moves to the line below instead of breaking.
-    <span className={cn('flex min-w-0 items-start gap-x-1.5 leading-snug font-medium', words.length > 0 && 'flex-wrap', hasRemark(lesson) && 'pr-5', size)}>
+    <span className={cn('flex min-w-0 items-start gap-x-1.5 leading-snug font-medium', words.length > 0 && 'flex-wrap', hasRemark(lesson) && 'pr-5 wk:max-md:pr-0', size, 'wk:max-md:text-xs wk:max-md:leading-tight')}>
       <span className="flex shrink-0 items-start gap-1.5 empty:hidden">
         {lesson.type === 'detention' && !quiz && <Hourglass role="img" aria-label={lesson.label || t('detention')} className={cn(icon, 'text-cantaloupe-ink')} />}
         {cancelled && <Ban role="img" aria-label={t('cancelled')} className={cn(icon, 'text-watermelon-ink')} />}
@@ -150,7 +150,7 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
         {words.length > 0 && <span className="mt-[0.2rem] text-xs leading-snug font-semibold tracking-wide text-honeydew-ink uppercase">{words.join(' · ')}</span>}
         {lesson.online && <Video role="img" aria-label={t('online')} className={cn(icon, 'text-honeydew-ink')} />}
       </span>
-      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] md:whitespace-normal', veryLong ? 'md:line-clamp-3' : 'md:line-clamp-2', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
+      <span className={cn('min-w-0 flex-1 basis-24 truncate [overflow-wrap:anywhere] wk:whitespace-normal', veryLong ? 'wk:line-clamp-3' : 'wk:line-clamp-2', cancelled && 'text-muted-foreground line-through decoration-watermelon decoration-2')}>{cardTitle(shown, lang)}</span>
     </span>
   )
 }
@@ -159,7 +159,7 @@ function TitleLine({ lesson, so, size = 'text-base' }: { lesson: Lesson; /** A s
 function InfoMark({ lesson }: { lesson: Lesson }) {
   const { t } = useI18n()
   if (!hasRemark(lesson)) return null
-  return <Info role="img" aria-label={t('moreInfo')} className="pointer-events-none absolute top-2 right-2 size-4 text-honeydew-ink" />
+  return <Info role="img" aria-label={t('moreInfo')} className="pointer-events-none absolute top-2 right-2 size-4 text-honeydew-ink wk:max-md:hidden" />
 }
 
 /** Homework on a card: a badge at its right edge, big enough to see at a glance. */
@@ -173,9 +173,10 @@ function HomeworkBadge({ lessons, lowered }: { lessons: Lesson[]; /** The i is i
     <span
       role="img"
       aria-label={done ? t('homeworkDone') : plural('homeworkCount', hw.length)}
-      className={cn('grid size-9 shrink-0 place-items-center self-center rounded-full', lowered && 'translate-y-2', done ? 'bg-muted text-muted-foreground' : lost ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-honeydew-tint text-honeydew-ink')}
+      // On a phone's week the columns are narrow: the badge shrinks into the card's corner, where the i would be.
+      className={cn('grid size-9 shrink-0 place-items-center self-center rounded-full wk:max-md:absolute wk:max-md:top-1 wk:max-md:right-1 wk:max-md:size-4', lowered && 'translate-y-2 wk:max-md:translate-y-0', done ? 'bg-muted text-muted-foreground' : lost ? 'bg-watermelon-tint text-watermelon-ink' : 'bg-honeydew-tint text-honeydew-ink')}
     >
-      <NotebookPen aria-hidden="true" className="size-5" />
+      <NotebookPen aria-hidden="true" className="size-5 wk:max-md:size-2.5" />
     </span>
   )
 }
@@ -205,7 +206,7 @@ function MetaLine({ lesson, size = 'text-sm' }: { lesson: Lesson; size?: string 
   parts.push(...(teacherView ? [group, room] : [room, teacher, ...(changed('group') ? [group] : [])]))
   const shown = parts.filter((p) => p.text)
   return (
-    <span className={cn('block min-h-5 min-w-0 truncate leading-5 text-muted-foreground', lesson.status === 'cancelled' && 'line-through', size)}>
+    <span className={cn('block min-h-5 min-w-0 truncate leading-5 text-muted-foreground', lesson.status === 'cancelled' && 'line-through', size, 'wk:max-md:min-h-4 wk:max-md:text-[0.65rem] wk:max-md:leading-4')}>
       {shown.map((p, i) => (
         <Fragment key={i}>
           {i > 0 && ' · '}
@@ -231,7 +232,7 @@ function usesUsualTimes(lesson: Lesson, last: Lesson, usual: Map<number, { start
 }
 
 /**
- * On the desktop week the time column on the left shows the usual times. A lesson at other times (a short day,
+ * On the week view the time column on the left shows the usual times. A lesson at other times (a short day,
  * or moved) shows its own, on a line under the room and teacher, so it never runs into them.
  */
 function OwnTimes({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
@@ -241,7 +242,7 @@ function OwnTimes({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   if (!usual || usesUsualTimes(lesson, last, usual)) return null
   const moved = lesson.status === 'changed' && lesson.changes.includes('time')
   return (
-    <span className={cn('lesson-time hidden text-xs leading-4 font-semibold whitespace-nowrap tabular-nums md:block md:basis-full', moved ? 'text-cantaloupe-ink' : 'text-foreground/70')}>
+    <span className={cn('lesson-time hidden text-xs leading-4 font-semibold whitespace-nowrap tabular-nums wk:block wk:basis-full wk:max-md:text-[0.6rem] wk:max-md:leading-3 wk:max-md:whitespace-normal', moved ? 'text-cantaloupe-ink' : 'text-foreground/70')}>
       {formatTime(lesson.start, locale)}–{formatTime(last.end, locale)}
     </span>
   )
@@ -256,10 +257,10 @@ function TimeColumn({ lesson, to }: { lesson: Lesson; to?: Lesson }) {
   const moved = lesson.status === 'changed' && lesson.changes.includes('time')
   const usual = useContext(UsualTimes)
   return (
-    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'md:hidden', range ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+    <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'wk:hidden', range ? 'w-14 wk:w-12' : 'w-11 wk:w-10')}>
       {lesson.period && (
         <span className={cn('leading-none', lesson.status === 'cancelled' && 'text-muted-foreground')} aria-label={t('period', { n: lesson.period.from })}>
-          <span className={cn('font-semibold whitespace-nowrap tabular-nums', range ? 'text-base md:text-sm' : 'text-xl')}>{label(lesson.period.from, last.period?.to ?? lesson.period.to)}</span>
+          <span className={cn('font-semibold whitespace-nowrap tabular-nums', range ? 'text-base wk:text-sm' : 'text-xl')}>{label(lesson.period.from, last.period?.to ?? lesson.period.to)}</span>
         </span>
       )}
       <span className={cn('lesson-time text-[0.7rem] leading-tight tabular-nums', lesson.period && 'mt-1.5', moved ? changedInk : 'text-muted-foreground')}>
@@ -291,18 +292,18 @@ export function LessonCard({ lesson, merged, so, isNow, onOpen }: { lesson: Less
       data-so={so ? '' : undefined}
       data-status={lesson.type === 'detention' ? 'detention' : lesson.status}
       className={cn(
-        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-full md:gap-2.5 md:py-2 md:pr-2.5 md:pl-[17.5px]',
+        'relative flex w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none wk:h-full wk:gap-2.5 wk:py-2 wk:pr-2.5 wk:pl-[17.5px] wk:max-md:gap-1 wk:max-md:rounded-lg wk:max-md:py-1 wk:max-md:pr-1 wk:max-md:pl-2.5',
         cancelled && 'border-watermelon/50',
         changed && 'border-cantaloupe/60',
         isNow && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
       )}
     >
       {/* The coloured edge makes changes visible while scrolling. */}
-      <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', cancelled ? 'bg-watermelon' : changed ? 'bg-cantaloupe' : isNow ? 'bg-honeydew' : 'bg-transparent')} />
+      <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5 wk:max-md:w-1', cancelled ? 'bg-watermelon' : changed ? 'bg-cantaloupe' : isNow ? 'bg-honeydew' : 'bg-transparent')} />
       <TimeColumn lesson={lesson} to={last} />
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
         <TitleLine lesson={lesson} so={so} />
-        <span className="md:flex md:flex-wrap md:items-baseline md:gap-x-2">
+        <span className="wk:flex wk:flex-wrap wk:items-baseline wk:gap-x-2">
           <MetaLine lesson={lesson} />
           <OwnTimes lesson={lesson} to={last} />
         </span>
@@ -322,7 +323,7 @@ export function ReplacedCard({ appointment, cancelled, isNow, onOpen }: { appoin
   const { t } = useI18n()
   const info = t('replacedInfo', { title: cancelled.title })
   return (
-    <div className="relative md:h-full">
+    <div className="relative wk:h-full">
       <LessonCard lesson={appointment} isNow={isNow} onOpen={() => onOpen(appointment)} />
       <button
         type="button"
@@ -362,17 +363,17 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
       aria-haspopup="dialog"
       data-lessons={lessons.map((l) => l.id).join(' ')}
       className={cn(
-        'relative flex min-h-[4.625rem] w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:py-2 md:pl-[17.5px]',
+        'relative flex min-h-[4.625rem] w-full items-stretch gap-3 overflow-hidden rounded-xl border bg-card py-2.5 pr-3 pl-4 text-left transition-colors hover:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none wk:py-2 wk:pl-[17.5px] wk:max-md:min-h-0 wk:max-md:gap-1 wk:max-md:rounded-lg wk:max-md:py-1 wk:max-md:pr-1 wk:max-md:pl-2.5',
         changed && 'border-cantaloupe/60',
         lessons.some(isNow) && !cancelled && 'border-honeydew ring-2 ring-honeydew/40',
       )}
     >
-      <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
+      <span aria-hidden="true" className={cn('absolute inset-y-0 left-0 w-1.5 wk:max-md:w-1', changed ? 'bg-cantaloupe' : lessons.some(isNow) ? 'bg-honeydew' : 'bg-transparent')} />
       {/* The same column as any lesson, period included, so this card is as tall as the others. */}
-      <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'md:hidden', periods.length && from !== to ? 'w-14 md:w-12' : 'w-11 md:w-10')}>
+      <span className={cn('flex shrink-0 flex-col items-center justify-center text-center', usual && 'wk:hidden', periods.length && from !== to ? 'w-14 wk:w-12' : 'w-11 wk:w-10')}>
         {periods.length > 0 && (
           <span className="leading-none" aria-label={t('period', { n: from })}>
-            <span className={cn('font-semibold whitespace-nowrap tabular-nums', from !== to ? 'text-base md:text-sm' : 'text-xl')}>{label(from, to)}</span>
+            <span className={cn('font-semibold whitespace-nowrap tabular-nums', from !== to ? 'text-base wk:text-sm' : 'text-xl')}>{label(from, to)}</span>
           </span>
         )}
         <span className={cn('lesson-time text-[0.7rem] leading-tight text-muted-foreground tabular-nums', periods.length > 0 && 'mt-1.5')}>
@@ -382,8 +383,8 @@ export function LessonGroup({ lessons, isNow, onOpen }: { lessons: Lesson[]; isN
         </span>
       </span>
       <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] content-center gap-1">
-        <span className="truncate text-base leading-snug font-medium">{t('multiLessons', { n: lessons.length })}</span>
-        <span className="block min-h-5 truncate text-sm leading-5 text-muted-foreground">{names}</span>
+        <span className="truncate text-base leading-snug font-medium wk:max-md:text-xs wk:max-md:whitespace-normal">{t('multiLessons', { n: lessons.length })}</span>
+        <span className="block min-h-5 truncate text-sm leading-5 text-muted-foreground wk:max-md:min-h-4 wk:max-md:text-[0.65rem] wk:max-md:leading-4">{names}</span>
       </span>
     </button>
   )
@@ -398,16 +399,16 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
   const usual = useContext(UsualTimes)
   const { t, lang, locale } = useI18n()
   const cancelled = lesson.status === 'cancelled'
-  const half = 'relative grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset md:py-1.5 md:pr-2.5 md:pl-[17.5px]'
+  const half = 'relative grid min-w-0 content-center gap-0.5 px-3 py-2 text-left transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset wk:py-1.5 wk:pr-2.5 wk:pl-[17.5px] wk:max-md:py-1 wk:max-md:pr-1 wk:max-md:pl-2.5'
   return (
     <div
       className={cn(
-        'relative flex w-full items-stretch overflow-hidden rounded-xl border border-cantaloupe/60 bg-card md:h-full',
+        'relative flex w-full items-stretch overflow-hidden rounded-xl border border-cantaloupe/60 bg-card wk:h-full wk:max-md:rounded-lg',
         isNow && !cancelled && 'ring-2 ring-honeydew/40',
       )}
     >
-      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 bg-cantaloupe" />
-      <span className={cn('box-content flex shrink-0 py-2.5 pl-4 md:pl-3.5', usual && 'md:hidden')}>
+      <span aria-hidden="true" className="absolute inset-y-0 left-0 w-1.5 wk:max-md:w-1 bg-cantaloupe" />
+      <span className={cn('box-content flex shrink-0 py-2.5 pl-4 wk:pl-3.5', usual && 'wk:hidden')}>
         <TimeColumn lesson={lesson} />
       </span>
       <span className="grid min-w-0 flex-1 auto-rows-fr">
@@ -422,9 +423,9 @@ export function SplitCard({ lesson, detentions, isNow, onOpen }: { lesson: Lesso
             <button key={d.id} type="button" onClick={() => onOpen(d)} data-lesson={d.id} data-status="detention" className={cn(half, 'border-t border-dashed border-cantaloupe/60 bg-cantaloupe-tint/50 hover:bg-cantaloupe-tint')}>
               <span className="flex min-w-0 items-center gap-1.5">
                 <Hourglass aria-hidden="true" className="size-3.5 shrink-0 text-cantaloupe-ink" />
-                <span className="truncate text-[0.95rem] leading-snug font-medium">{hyphenate(d.title, lang)}</span>
+                <span className="truncate text-[0.95rem] leading-snug font-medium wk:max-md:text-xs">{hyphenate(d.title, lang)}</span>
               </span>
-              <span className="truncate text-xs text-cantaloupe-ink">
+              <span className="truncate text-xs text-cantaloupe-ink wk:max-md:text-[0.65rem]">
                 {[d.title !== (d.label || t('detention')) && (d.label || t('detention')), d.locations.join(', '), !sameTime && `${formatTime(d.start, locale)} – ${formatTime(d.end, locale)}`].filter(Boolean).join(' · ')}
               </span>
             </button>

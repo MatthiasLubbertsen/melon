@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowDown, CalendarCheck, ChevronLeft, ChevronRight, CloudOff, Megaphone, Plus, RefreshCw, Settings, TriangleAlert, X } from 'lucide-react'
+import { ArrowDown, Calendar1, CalendarCheck, CalendarDays, ChevronLeft, ChevronRight, CloudOff, Megaphone, Plus, RefreshCw, Settings, TriangleAlert, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { AccountMenu } from '@/components/AccountMenu'
@@ -26,14 +26,52 @@ import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
-/** Puts a cell on the desktop week grid at the column and lines its CSS variables name. */
-const place = 'md:[grid-column:var(--c)] md:[grid-row:var(--r)/span_var(--s)] md:pb-3'
+/** Puts a cell on the week grid at the column and lines its CSS variables name. */
+const place = 'wk:[grid-column:var(--c)] wk:[grid-row:var(--r)/span_var(--s)] wk:pb-3 wk:max-md:pb-1.5'
+/** The week's columns: the usual times, then a column per day. Narrower on a phone, where five days share the screen. */
+const weekCols = 'wk:grid-cols-[2rem_repeat(var(--cols),minmax(0,1fr))] wk:md:grid-cols-[3.25rem_repeat(var(--cols),minmax(0,1fr))]'
+
+type View = 'day' | 'week'
+const VIEW_KEY = 'melon.view'
+const WIDE = '(min-width: 768px)'
+
+/**
+ * Week grid or one day at a time. Until someone picks one with the toggle, a
+ * wide screen shows the week and a phone the day, following the window as it
+ * resizes. The pick is kept on this device, like the language.
+ */
+function useView() {
+  const [chosen, setChosen] = useState<View | null>(() => {
+    try {
+      const v = localStorage.getItem(VIEW_KEY)
+      return v === 'day' || v === 'week' ? v : null
+    } catch {
+      return null
+    }
+  })
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(WIDE)
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  const choose = useCallback((v: View) => {
+    setChosen(v)
+    try {
+      localStorage.setItem(VIEW_KEY, v)
+    } catch {
+      /* private mode */
+    }
+  }, [])
+  return [chosen ?? (wide ? 'week' : 'day'), choose] as const
+}
 
 // The day being looked at outlives this page: switching to another child
 // remounts it, and so does a trip to the admin dashboard or settings. It is
 // kept for the browser tab, and only for the calendar day it was picked on,
 // so tomorrow starts at today again.
-/** Minutes one grid line on the desktop week stands for. */
+/** Minutes one grid line on the week stands for. */
 const UNIT = 5
 
 /** Minutes since midnight as 13:05. */
@@ -84,6 +122,8 @@ export function Schedule() {
   const [link, setLink] = useState(() => readLessonLink(account.id))
   const navigate = useNavigate()
   const [day, setDay] = useRememberedDay(link?.day)
+  const [view, setView] = useView()
+  const weekView = view === 'week'
   const [person, setPerson] = useState<Person | null>(null)
   // What the drawer shows: one lesson, or the lessons of a "Meerdere afspraken" card or a merged block.
   const [openLessons, setOpenLessons] = useState<Lesson[] | null>(null)
@@ -195,7 +235,7 @@ export function Schedule() {
     return () => window.removeEventListener('keydown', onKey)
   }, [setDay])
 
-  // Swipe left/right to change day on touch screens.
+  // Swipe left/right to change day (or week, on the week view) on touch screens.
   const swipe = useRef<{ x: number; y: number } | null>(null)
   const onTouchStart = (e: React.TouchEvent) => (swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })
   const onTouchEnd = (e: React.TouchEvent) => {
@@ -205,6 +245,7 @@ export function Schedule() {
     const dx = e.changedTouches[0].clientX - s.x
     const dy = e.changedTouches[0].clientY - s.y
     if (Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 2) return
+    if (weekView) return setDay(addDays(day, dx < 0 ? 7 : -7))
     const i = days.indexOf(day)
     if (dx < 0) setDay(i < days.length - 1 ? days[i + 1] : addDays(mon, 7))
     else setDay(i > 0 ? days[i - 1] : addDays(mon, -3))
@@ -331,7 +372,7 @@ export function Schedule() {
   // page has to keep scrolling and swiping to other days, so a tap picks a period (a second tap stretches
   // it to there) and a long press starts a drag, like moving an event in a calendar app.
   const slots = useMemo(() => detentionSlots(layout.times), [layout.times])
-  // The desktop week is a time axis, like Zermelo: a line per 5 minutes, and every card starts and ends
+  // The week is a time axis, like Zermelo: a line per 5 minutes, and every card starts and ends
   // where its lesson does. A day with shorter lessons moves up and shows its own breaks.
   const grid = useMemo(() => {
     let lo = Infinity
@@ -362,13 +403,13 @@ export function Schedule() {
   const held = useRef(false)
   const mainRef = useRef<HTMLElement>(null)
   const gridRef = useRef<HTMLDivElement>(null)
-  // Desktop: let the grid size itself once, then give every line the height of the tallest one, so all cards in the week are equally tall (up to a limit).
+  // Week view: let the grid size itself once, then give every line the height of the tallest one, so all cards in the week are equally tall (up to a limit).
   useLayoutEffect(() => {
     const el = gridRef.current
     if (!el) return
     const fit = () => {
       el.style.removeProperty('--rows')
-      if (!window.matchMedia('(min-width: 768px)').matches) return
+      if (!weekView) return
       const rows = getComputedStyle(el).gridTemplateRows.split(' ').map(parseFloat).slice(1)
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
       const tallest = Math.min(Math.max(...rows, 0), rem * 1.1)
@@ -472,7 +513,7 @@ export function Schedule() {
           'data-pick-day': date,
           'data-pick-from': from,
           'data-pick-to': to,
-          className: cn('relative cursor-pointer select-none [-webkit-touch-callout:none] [&_*]:pointer-events-none', draft && draft.date === date && from <= draft.to && to >= draft.from && 'after:absolute after:inset-0 after:rounded-xl after:bg-cantaloupe/25 after:ring-2 after:ring-cantaloupe md:after:bottom-3'),
+          className: cn('relative cursor-pointer select-none [-webkit-touch-callout:none] [&_*]:pointer-events-none', draft && draft.date === date && from <= draft.to && to >= draft.from && 'after:absolute after:inset-0 after:rounded-xl after:bg-cantaloupe/25 after:ring-2 after:ring-cantaloupe wk:after:bottom-3 wk:max-md:after:bottom-1.5'),
         }
       : { className: '' }
   const lessonGroup = (g: Lesson[]) =>
@@ -534,7 +575,8 @@ export function Schedule() {
 
   return (
     <TeacherView.Provider value={person ? person.type === 'employee' : account.role === 'employee'}>
-      <div className="mx-auto min-h-dvh w-full max-w-6xl 2xl:max-w-[96rem]">
+      {/* One day at a time keeps the phone layout on a wide screen too, centred. */}
+      <div data-view={view} className={cn('mx-auto min-h-dvh w-full', weekView ? 'max-w-6xl 2xl:max-w-[96rem]' : 'max-w-2xl')}>
         {/* Pull-to-refresh indicator */}
         <div
           aria-hidden={ptr.pull === 0 && !ptr.refreshing}
@@ -576,22 +618,44 @@ export function Schedule() {
               <ChevronRight className="size-5" />
             </Button>
             {/* Right next to the arrows, so the way back is where you were clicking. */}
-            {day !== defaultDay() && (
+            {/* On the week view only another week is somewhere else; any day of this week is already in sight. */}
+            {(weekView ? isoWeek(day) !== isoWeek(defaultDay()) : day !== defaultDay()) && (
               <Button variant="outline" className="ml-1 h-9 rounded-full border-honeydew px-3.5" onClick={() => setDay(defaultDay())}>
                 <CalendarCheck />
                 {t('today')}
               </Button>
             )}
+            {/* Day or week. A phone has room for one button that switches; a wider screen shows both, with words. */}
+            <Button variant="outline" size="icon" className="ml-auto size-9 rounded-full sm:hidden" aria-label={t(weekView ? 'showDay' : 'showWeek')} title={t(weekView ? 'showDay' : 'showWeek')} onClick={() => setView(weekView ? 'day' : 'week')}>
+              {weekView ? <Calendar1 /> : <CalendarDays />}
+            </Button>
+            <div role="group" aria-label={t('viewLabel')} className="ml-auto hidden h-9 shrink-0 items-center gap-0.5 rounded-full border p-0.5 sm:flex">
+              {(['day', 'week'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => setView(v)}
+                  className={cn(
+                    'flex h-full items-center gap-1.5 rounded-full px-3 text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&_svg]:size-4',
+                    view === v ? 'bg-primary font-medium text-primary-foreground' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {v === 'day' ? <Calendar1 aria-hidden="true" /> : <CalendarDays aria-hidden="true" />}
+                  {t(v === 'day' ? 'viewDay' : 'viewWeek')}
+                </button>
+              ))}
+            </div>
             {/* Detentions belong to your own schedule, not to someone you look up. */}
             {!person && (
-              <Button variant="outline" size="icon" className="ml-auto size-9 rounded-full" aria-label={t('addDetention')} title={t('addDetention')} onClick={() => (setEditing(null), setAddingTo(null), setDetentionSession((n) => n + 1), setPicked(null), setAdding('form'))}>
+              <Button variant="outline" size="icon" className="size-9 rounded-full" aria-label={t('addDetention')} title={t('addDetention')} onClick={() => (setEditing(null), setAddingTo(null), setDetentionSession((n) => n + 1), setPicked(null), setAdding('form'))}>
                 <Plus />
               </Button>
             )}
           </div>
           {/* The row of days with the weeks before and after it on either side, clipped sideways so only
               this week shows and the page never gets wider. A swipe moves all three. */}
-          <div className="-mx-3 overflow-x-clip px-3 md:hidden">
+          <div className="-mx-3 overflow-x-clip px-3 wk:hidden">
             <div ref={weekRef} {...weekSwipe} className="relative -mx-1 touch-pan-y select-none">
               <div data-week-pane="-1" aria-hidden="true" className="absolute inset-y-0 right-[calc(100%+0.75rem)] w-full">
                 {dayRow(addDays(day, -7), prevQuery.data?.data.lessons)}
@@ -602,20 +666,36 @@ export function Schedule() {
               </div>
             </div>
           </div>
-          {/* Desktop day headers live in the sticky header, so the days stay visible while scrolling the week. */}
-          <div aria-hidden="true" style={{ '--cols': days.length } as CSSProperties} className="hidden gap-3 pt-1 pb-2 md:grid md:grid-cols-[3.25rem_repeat(var(--cols),minmax(0,1fr))]">
+          {/* The week's day headers live in the sticky header, so the days stay visible while scrolling the week. Each opens its day on the day view. */}
+          <div style={{ '--cols': days.length } as CSSProperties} className={cn('hidden gap-3 pt-1 pb-2 wk:grid wk:max-md:gap-1', weekCols)}>
             <span />
-            {days.map((d) => (
-              <div key={d} className={cn('flex min-w-0 items-baseline gap-1.5 rounded-lg px-2 py-1 text-sm font-medium', d === todayStr && 'bg-primary text-primary-foreground')}>
-                <span className="first-letter:uppercase">{formatDay(d, locale, { weekday: 'short' })}</span>
-                <span className={cn('truncate', d !== todayStr && 'text-muted-foreground')}>{formatDay(d, locale, { day: 'numeric', month: 'short' })}</span>
-                {shortDays.includes(d) && (
-                  <span title={t('shortDay')} className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground">
-                    {t('shortDayShort')}
+            {days.map((d) => {
+              const long = formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => (setDay(d), setView('day'))}
+                  aria-label={t('openDay', { day: long })}
+                  title={t('openDay', { day: long })}
+                  className={cn(
+                    'flex min-w-0 items-baseline gap-1.5 rounded-lg px-2 py-1 text-left text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none max-md:flex-col max-md:items-center max-md:gap-0 max-md:px-0 max-md:text-center',
+                    d === todayStr ? 'bg-primary text-primary-foreground' : 'hover:bg-muted',
+                  )}
+                >
+                  <span className="first-letter:uppercase max-md:text-xs">{formatDay(d, locale, { weekday: 'short' })}</span>
+                  <span className={cn('truncate', d !== todayStr && 'text-muted-foreground')}>
+                    <span className="md:hidden">{formatDay(d, locale, { day: 'numeric' })}</span>
+                    <span className="max-md:hidden">{formatDay(d, locale, { day: 'numeric', month: 'short' })}</span>
                   </span>
-                )}
-              </div>
-            ))}
+                  {shortDays.includes(d) && (
+                    <span title={t('shortDay')} className="ml-auto shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-normal text-muted-foreground max-md:hidden">
+                      {t('shortDayShort')}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
           </div>
         </header>
 
@@ -668,7 +748,7 @@ export function Schedule() {
 
           {/* Changes can't be missed: they are counted here, dotted in the day picker and edged on each card. */}
           {!loading && dayChanges.length > 0 && (
-            <div className="md:hidden">
+            <div className="wk:hidden">
               <Banner
                 tone={dayChanges.some((l) => l.status === 'cancelled') ? 'watermelon' : 'cantaloupe'}
                 icon={<TriangleAlert />}
@@ -697,22 +777,22 @@ export function Schedule() {
             </div>
           )}
 
-          <h1 className="px-1 text-sm font-medium first-letter:uppercase md:hidden">
+          <h1 className="px-1 text-sm font-medium first-letter:uppercase wk:hidden">
             {formatDay(day, locale, { weekday: 'long', day: 'numeric', month: 'long' })}
             {shortDays.includes(day) && <span className="ml-2 font-normal text-muted-foreground normal-case">· {t('shortDay')}</span>}
           </h1>
 
-          {/* One grid for the week on desktop: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
+          {/* One grid for the week view: a column per day and a line per 5 minutes, so every card sits at its own time. A card that needs more room stretches the lines it spans. */}
           <div
             ref={gridRef}
             style={{ '--cols': days.length, '--rows-base': ['auto', ...Array.from({ length: grid.rows }, () => 'minmax(0.5rem,auto)')].join(' ') } as CSSProperties}
-            className={cn('grid gap-4 md:grid-cols-[3.25rem_repeat(var(--cols),minmax(0,1fr))] md:grid-rows-[var(--rows,var(--rows-base))] md:gap-x-3 md:gap-y-0', query.isPlaceholderData && 'opacity-60')}
+            className={cn('grid gap-4 wk:grid-rows-[var(--rows,var(--rows-base))] wk:gap-x-3 wk:gap-y-0 wk:max-md:gap-x-1', weekCols, query.isPlaceholderData && 'opacity-60')}
           >
             {!loading &&
               [...layout.times].map(([p, tm]) => (
-                <div key={`usual-${p}`} aria-hidden="true" style={{ '--c': 1, '--r': lineAt(tm.start) + 1, '--s': spanBetween(tm.start, tm.end) } as CSSProperties} className="hidden min-w-0 flex-col items-center justify-center text-center md:flex md:[grid-column:1] md:[grid-row:var(--r)/span_var(--s)] md:pb-3">
-                  <span className="text-xl leading-none font-semibold tabular-nums">{t('periodNumber', { n: p })}</span>
-                  <span className="lesson-time mt-1.5 text-[0.7rem] leading-tight text-muted-foreground tabular-nums">
+                <div key={`usual-${p}`} aria-hidden="true" style={{ '--c': 1, '--r': lineAt(tm.start) + 1, '--s': spanBetween(tm.start, tm.end) } as CSSProperties} className="hidden min-w-0 flex-col items-center justify-center text-center wk:flex wk:[grid-column:1] wk:[grid-row:var(--r)/span_var(--s)] wk:pb-3 wk:max-md:pb-1.5">
+                  <span className="text-xl leading-none font-semibold tabular-nums max-md:text-sm">{t('periodNumber', { n: p })}</span>
+                  <span className="lesson-time mt-1.5 text-[0.7rem] leading-tight text-muted-foreground tabular-nums max-md:mt-1 max-md:text-[0.55rem]">
                     {hhmm(tm.start)}
                     <br />
                     {hhmm(tm.end)}
@@ -725,7 +805,7 @@ export function Schedule() {
               // Line 1 holds the day headers; period rows start below them.
               const at = (line: number, span = 1) => ({ '--c': i + 2, '--r': line + 1, '--s': span }) as CSSProperties
               return (
-                <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 md:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold')}>
+                <section key={d} aria-label={formatDay(d, locale, { weekday: 'long', day: 'numeric', month: 'long' })} className={cn('min-w-0 gap-2 wk:contents', d === day ? 'grid' : 'hidden', shortDays.includes(d) && '[&_.lesson-time]:font-semibold')}>
                   {loading ? (
                     [0, 1, 2, 3, 4].map((k) => (
                       <div key={k} style={at(k * 10 + 1, 9)} className={place}>
@@ -735,10 +815,10 @@ export function Schedule() {
                   ) : ls.length === 0 && !picking ? (
                     !query.isError && (
                       <div style={at(1, grid.rows)} className={place}>
-                        <div className="grid place-items-center gap-1 rounded-xl border border-dashed px-4 py-10 text-center md:py-6">
-                          <Logo className="text-3xl opacity-80" />
-                          <p className="mt-2 font-medium">{t('noLessons')}</p>
-                          <p className="text-sm text-muted-foreground md:hidden">{t('noLessonsHint')}</p>
+                        <div className="grid place-items-center gap-1 rounded-xl border border-dashed px-4 py-10 text-center wk:py-6 wk:max-md:px-1 wk:max-md:text-xs">
+                          <Logo className="text-3xl opacity-80 wk:max-md:text-xl" />
+                          <p className="mt-2 font-medium wk:max-md:[overflow-wrap:anywhere]">{t('noLessons')}</p>
+                          <p className="text-sm text-muted-foreground wk:hidden">{t('noLessonsHint')}</p>
                         </div>
                       </div>
                     )
@@ -756,7 +836,7 @@ export function Schedule() {
                           <Fragment key={c.kind === 'free' ? `free-${c.period}` : `${c.from}-${(c.groups[0]?.[0] ?? c.detentions[0]).id}`}>
                             {c.kind === 'free' ? (
                               <div style={on} {...pickable(d, c.period, c.period)} className={cn(place, pickable(d, c.period, c.period).className)}>
-                                <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground">
+                                <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground wk:max-md:min-h-0 wk:max-md:flex-col wk:max-md:gap-0 wk:max-md:rounded-lg wk:max-md:px-0.5 wk:max-md:py-1 wk:max-md:text-[0.65rem]">
                                   <span className="font-medium tabular-nums">{t('period', { n: c.period })}</span>
                                   <span>{t('free')}</span>
                                 </div>
@@ -784,7 +864,7 @@ export function Schedule() {
                             )}
                             {/* A break sits on the grid line between two periods. */}
                             {pause && mine && nextStart !== undefined && (
-                              <div style={{ ...at(lineAt(mine.end), spanBetween(mine.end, nextStart)), '--bh': `${pause.minutes * 0.08}rem` } as CSSProperties} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground max-md:min-h-[var(--bh)]')}>
+                              <div style={{ ...at(lineAt(mine.end), spanBetween(mine.end, nextStart)), '--bh': `${pause.minutes * 0.08}rem` } as CSSProperties} className={cn(place, 'flex items-center gap-2 px-1 text-xs leading-none text-muted-foreground dv:min-h-[var(--bh)] wk:max-md:gap-0.5 wk:max-md:px-0 wk:max-md:text-[0.55rem]')}>
                                 <span aria-hidden="true" className="h-px flex-1 bg-border" />
                                 {t('breakFor', { n: pause.minutes })}
                                 <span aria-hidden="true" className="h-px flex-1 bg-border" />
@@ -800,7 +880,7 @@ export function Schedule() {
                           .sort((a, b) => a - b)
                           .map((p) => (
                             <div key={`pick-${p}`} style={at(lineAt(slots.get(p)!.start), spanBetween(slots.get(p)!.start, slots.get(p)!.end))} {...pickable(d, p, p)} className={cn(place, pickable(d, p, p).className)}>
-                              <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground">
+                              <div className="flex h-full min-h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-muted-foreground/30 px-4 py-2 text-center text-sm text-muted-foreground wk:max-md:min-h-0 wk:max-md:flex-col wk:max-md:gap-0 wk:max-md:rounded-lg wk:max-md:px-0.5 wk:max-md:py-1 wk:max-md:text-[0.65rem]">
                                 <span className="font-medium tabular-nums">{t('period', { n: p })}</span>
                                 <span className="tabular-nums">
                                   {hhmm(slots.get(p)!.start)} – {hhmm(slots.get(p)!.end)}
