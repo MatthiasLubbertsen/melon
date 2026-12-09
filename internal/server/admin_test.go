@@ -57,7 +57,7 @@ func TestAdmin(t *testing.T) {
 
 	// A profile with only the demo student is not.
 	user := admin.fresh()
-	code, body := user.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
+	code, body := user.do("POST", "/api/app/accounts", "", map[string]any{"school": "testschool", "token": zermelo.DemoStudentToken})
 	if code != 201 {
 		t.Fatalf("link student: %d %v", code, body)
 	}
@@ -174,13 +174,14 @@ func TestAdmin(t *testing.T) {
 		}
 		return out
 	}
-	if all := hasPIN(""); !all[profile] || len(all) != 2 {
+	// The admin's own profile only has demo accounts, so it is not listed.
+	if all := hasPIN(""); !all[profile] || len(all) != 1 {
 		t.Fatalf("pin flags: %v", all)
 	}
 	if with := hasPIN("yes"); len(with) != 1 || !with[profile] {
 		t.Fatalf("with PIN: %v", with)
 	}
-	if without := hasPIN("no"); len(without) != 1 || without[profile] {
+	if without := hasPIN("no"); len(without) != 0 {
 		t.Fatalf("without PIN: %v", without)
 	}
 
@@ -215,7 +216,7 @@ func TestAdmin(t *testing.T) {
 	if code, _ := admin.do("PUT", "/api/app/admin/subjects/GS", "", map[string]any{"nl": "Geschiedenis (globaal)"}); code != 200 {
 		t.Fatalf("set subject: %d", code)
 	}
-	if code, _ := admin.do("PUT", "/api/app/admin/teachers/demo/MUL", "", map[string]any{"name": "Meneer Mulder"}); code != 200 {
+	if code, _ := admin.do("PUT", "/api/app/admin/teachers/testschool/MUL", "", map[string]any{"name": "Meneer Mulder"}); code != 200 {
 		t.Fatalf("set teacher: %d", code)
 	}
 	_, body = user.do("GET", "/api/v1/accounts/"+student+"/schedule?week=2026-W46", "", nil)
@@ -234,10 +235,10 @@ func TestAdmin(t *testing.T) {
 	user.do("PUT", "/api/v1/accounts/"+student+"/teachers/mul", "", map[string]any{"name": "Dhr. Mulder"})
 	_, body = admin.do("GET", "/api/app/admin/suggestions", "", nil)
 	raw, _ = json.Marshal(body)
-	if !strings.Contains(string(raw), `"code":"ne","current":"Nederlands","name":"Nederlands!"`) || !strings.Contains(string(raw), `"code":"mul","current":"Meneer Mulder","name":"Dhr. Mulder","profiles":1,"school":"demo"`) {
+	if !strings.Contains(string(raw), `"code":"ne","current":"Nederlands","name":"Nederlands!"`) || !strings.Contains(string(raw), `"code":"mul","current":"Meneer Mulder","name":"Dhr. Mulder","profiles":1,"school":"testschool"`) {
 		t.Fatalf("suggestions: %s", raw)
 	}
-	admin.do("PUT", "/api/app/admin/teachers/demo/mul", "", map[string]any{"name": "Dhr. Mulder"})
+	admin.do("PUT", "/api/app/admin/teachers/testschool/mul", "", map[string]any{"name": "Dhr. Mulder"})
 	_, body = admin.do("GET", "/api/app/admin/suggestions", "", nil)
 	if teachers := data(t, body)["teachers"].([]any); len(teachers) != 0 {
 		t.Fatalf("adopted suggestion still listed: %v", teachers)
@@ -283,7 +284,7 @@ func TestImpersonationRunsOut(t *testing.T) {
 	admin := setupAdmins(t, zermelo.DemoSchool+":bkn")
 	admin.do("POST", "/api/app/demo", "", map[string]any{})
 	user := admin.fresh()
-	user.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
+	user.do("POST", "/api/app/accounts", "", map[string]any{"school": "testschool", "token": zermelo.DemoStudentToken})
 	_, body := admin.do("GET", "/api/app/admin/profiles", "", nil)
 	var profile string
 	for _, p := range body["data"].([]any) {
@@ -319,7 +320,7 @@ func TestAdminMCP(t *testing.T) {
 	_, body := admin.do("POST", "/api/app/demo", "", map[string]any{})
 	own, _ := ids(t, body)
 	user := admin.fresh()
-	_, body = user.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
+	_, body = user.do("POST", "/api/app/accounts", "", map[string]any{"school": "testschool", "token": zermelo.DemoStudentToken})
 	student := data(t, body)["id"].(string)
 
 	// Only admins may make a key for the admin tools, and only on purpose.

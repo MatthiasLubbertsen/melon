@@ -223,7 +223,7 @@ func TestImpersonationIsNotCounted(t *testing.T) {
 	admin := setupAdmins(t, zermelo.DemoSchool+":bkn")
 	admin.do("POST", "/api/app/demo", "", map[string]any{})
 	other := admin.fresh()
-	other.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoStudentToken})
+	other.do("POST", "/api/app/accounts", "", map[string]any{"school": "testschool", "token": zermelo.DemoStudentToken})
 	_, profiles := admin.do("GET", "/api/app/admin/profiles", "", nil)
 	var target string
 	for _, p := range profiles["data"].([]any) {

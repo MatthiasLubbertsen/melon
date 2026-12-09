@@ -20,9 +20,11 @@ export function PinPrompt({ ready }: { ready: boolean }) {
   const { session } = useSession()
   const [closed, setClosed] = useState(postponed)
 
-  // An admin looking at Melon as someone else does not get asked; the
-  // "Nieuw in Melon" popup goes first so the two never stack.
-  const open = ready && !closed && !session.login && !session.impersonating && !notesPending(session.releasesSeen)
+  // An admin looking at Melon as someone else does not get asked, and
+  // neither does someone just trying the demo; the "Nieuw in Melon" popup
+  // goes first so the two never stack.
+  const demoOnly = session.accounts.length > 0 && session.accounts.every((a) => a.school === 'demo')
+  const open = ready && !closed && !demoOnly && !session.login && !session.impersonating && !notesPending(session.releasesSeen)
 
   const later = () => {
     postponed = true
