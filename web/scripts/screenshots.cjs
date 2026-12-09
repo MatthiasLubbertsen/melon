@@ -23,6 +23,19 @@ async function main() {
   // it shows (see session()).
   const pinPrompt = (page) => page.getByRole('dialog', { name: /Maak een pincode|Create a PIN/ })
 
+  // Demo profiles are never asked for a PIN. Flows about the PIN prompt put
+  // the accounts on a made-up real school in the session answer instead.
+  // context.route also sees what a service worker fetches.
+  async function realSchool(context) {
+    await context.route('**/api/app/session', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const res = await route.fetch()
+      const body = await res.json()
+      for (const a of body.data?.accounts ?? []) a.school = 'voorbeeld'
+      await route.fulfill({ response: res, json: body })
+    })
+  }
+
   // Service workers are blocked unless a flow is about them: page.route() cannot
   // see requests that a service worker answers, and many flows rely on it.
   async function session({ viewport, theme, lang = 'nl', keepPinPrompt = false, serviceWorkers = 'block' }) {
@@ -295,10 +308,11 @@ async function main() {
 
   // Someone new links their school: the schedule loads behind a blur and asks
   // for a PIN, with the "Gekoppeld" toast still on top. "Later" puts it off
-  // until the next visit.
+  // until the next visit (see realSchool()).
   for (const theme of ['light', 'dark']) {
     console.log(`pin prompt, ${theme}`)
     const { context, page, shot } = await session({ viewport: phone, theme, keepPinPrompt: true })
+    await realSchool(context)
     await page.goto(BASE)
     await page.locator('#school').fill('demo')
     await page.locator('#secret').fill('123456789012')
@@ -964,6 +978,7 @@ async function main() {
   for (const theme of ['light', 'dark']) {
     console.log(`offline pin prompt, ${theme}`)
     const { context, page, shot } = await session({ viewport: phone, theme, serviceWorkers: 'allow', keepPinPrompt: true })
+    await realSchool(context)
     await page.goto(BASE)
     await page.getByRole('button', { name: 'Bekijk de demo' }).click()
     await pinPrompt(page).waitFor()
@@ -975,6 +990,7 @@ async function main() {
     await page.getByRole('button', { name: 'Later' }).click()
     await page.reload()
     await pinPrompt(page).waitFor()
+    await context.unrouteAll() // the schedule saved for offline use already has it
     await context.setOffline(true)
     await page.reload()
     await page.getByRole('button', { name: 'Bekijk je bewaarde rooster' }).click()
