@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -21,6 +22,9 @@ type Message struct {
 	Tags     []string `json:"tags,omitempty"`
 	Priority int      `json:"priority,omitempty"` // 1 (min) to 5 (max), 3 is the default
 	Click    string   `json:"click,omitempty"`
+	// SequenceID names the notification so it can be replaced or deleted
+	// later; empty for one that stays until the user swipes it away.
+	SequenceID string `json:"sequence_id,omitempty"`
 }
 
 // Client publishes to one ntfy server.
@@ -44,11 +48,24 @@ func (c *Client) Publish(ctx context.Context, m Message) error {
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.URL+"/", bytes.NewReader(body))
+	return c.do(ctx, http.MethodPost, c.URL+"/", body)
+}
+
+// Delete removes a notification sent with a sequence ID from the phones
+// subscribed to the topic. The ntfy server must support updating and
+// deleting notifications.
+func (c *Client) Delete(ctx context.Context, topic, sequenceID string) error {
+	return c.do(ctx, http.MethodDelete, c.URL+"/"+url.PathEscape(topic)+"/"+url.PathEscape(sequenceID), nil)
+}
+
+func (c *Client) do(ctx context.Context, method, target string, body []byte) error {
+	req, err := http.NewRequestWithContext(ctx, method, target, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if c.Token != "" {
 		req.Header.Set("Authorization", "Bearer "+c.Token)
 	}

@@ -132,6 +132,16 @@ func (s *Store) MarkNotifySent(ctx context.Context, userID string, sent map[stri
 	return tx.Commit()
 }
 
+// ForgetNotifySent drops keys, such as notifications that were deleted.
+func (s *Store) ForgetNotifySent(ctx context.Context, userID string, keys []string) error {
+	for _, k := range keys {
+		if _, err := s.db.ExecContext(ctx, `DELETE FROM notify_sent WHERE user_id = ? AND key = ?`, userID, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // SweepNotifySent forgets lessons and reminders sent longer ago than keep:
 // lessons that far back cannot change anymore. Announcements can run for
 // months, so they are kept until notifications are turned off.

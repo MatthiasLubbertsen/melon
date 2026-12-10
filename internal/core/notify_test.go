@@ -93,7 +93,7 @@ func TestChangesStartSilentThenReport(t *testing.T) {
 		t.Fatalf("want a cancellation and a change, got %+v", out)
 	}
 	c, ch := out[0].msg, out[1].msg
-	if c.Title != "Biologie vervalt vandaag" || c.Message != "3e uur, 10:15" || c.Priority != 4 || c.Tags[0] != "x" {
+	if c.Title != "Biologie vervalt vandaag" || c.Message != "3e uur, 10:15" || c.Priority != 4 || len(c.Tags) != 0 || !out[0].expire.Equal(at("11:00")) {
 		t.Fatalf("cancellation: %+v", c)
 	}
 	if ch.Title != "Duits vandaag gewijzigd" || ch.Message != "4e uur, 11:00: lokaal 201 (was 105)" {
@@ -161,11 +161,11 @@ func TestSeveralCancellationsOneMessage(t *testing.T) {
 
 func TestNextLessonReminder(t *testing.T) {
 	sent := map[string]string{"base:acc": "1"}
-	if out := newPlan(at("10:11"), sent, NotifyNext).lessons(day()); len(out) != 0 {
+	if out := newPlan(at("10:09"), sent, NotifyNext).lessons(day()); len(out) != 0 {
 		t.Fatalf("too early: %v", out)
 	}
-	out := newPlan(at("10:12"), sent, NotifyNext).lessons(day())
-	if len(out) != 1 || out[0].msg.Title != "Biologie in B1" || out[0].msg.Message != "Om 10:15, Jansen" {
+	out := newPlan(at("10:10"), sent, NotifyNext).lessons(day())
+	if len(out) != 1 || out[0].msg.Title != "Nu B1, Biologie" || out[0].msg.Message != "10:15-11:00" || len(out[0].msg.Tags) != 0 || !out[0].expire.Equal(at("10:15")) {
 		t.Fatalf("%+v", out)
 	}
 	for k, v := range out[0].keys {
@@ -181,11 +181,11 @@ func TestNextLessonReminder(t *testing.T) {
 
 func TestAfterTheBreak(t *testing.T) {
 	sent := map[string]string{}
-	if out := newPlan(at("10:04"), sent, NotifyBreak).lessons(day()); len(out) != 0 {
+	if out := newPlan(at("10:02"), sent, NotifyBreak).lessons(day()); len(out) != 0 {
 		t.Fatalf("too early: %v", out)
 	}
-	out := newPlan(at("10:05"), sent, NotifyBreak).lessons(day())
-	if len(out) != 1 || out[0].msg.Title != "Na de pauze" || out[0].msg.Message != "10:15 Biologie in B1\n11:00 Duits in 105" {
+	out := newPlan(at("10:03"), sent, NotifyBreak).lessons(day())
+	if len(out) != 1 || out[0].msg.Title != "Na de pauze" || out[0].msg.Message != "10:15 B1, Biologie\n11:00 105, Duits" || !out[0].expire.Equal(at("10:15")) {
 		t.Fatalf("%+v", out)
 	}
 	for k, v := range out[0].keys {
@@ -195,8 +195,42 @@ func TestAfterTheBreak(t *testing.T) {
 		t.Fatalf("sent twice: %v", out)
 	}
 	out = newPlan(at("11:55"), sent, NotifyBreak).lessons(day())
-	if len(out) != 1 || out[0].msg.Title != "Na het tussenuur" || out[0].msg.Message != "12:30 Geschiedenis in 007" {
+	if len(out) != 1 || out[0].msg.Title != "Na het tussenuur" || out[0].msg.Message != "12:30 007, Geschiedenis" {
 		t.Fatalf("free period: %+v", out)
+	}
+}
+
+// Zermelo hands the same teachers back in another order now and then; that is no change.
+func TestTeacherOrderIsNoChange(t *testing.T) {
+	ls := day()
+	ls[0].Teachers = []Teacher{{Code: "brk"}, {Code: "kgw"}}
+	sent := map[string]string{}
+	p := newPlan(at("07:00"), sent, NotifyChanged)
+	p.baseline = true
+	p.lessons(ls)
+	for k, v := range p.silent {
+		sent[k] = v
+	}
+	ls[0].Teachers = []Teacher{{Code: "kgw"}, {Code: "brk"}}
+	if out := newPlan(at("07:05"), sent, NotifyChanged).lessons(ls); len(out) != 0 {
+		t.Fatalf("order only: %+v", out)
+	}
+}
+
+// Changes are news for today and the next school day only.
+func TestChangesOnlyTodayAndNextSchoolDay(t *testing.T) {
+	friday := func(hm string) time.Time { return at(hm).AddDate(0, 0, 3) } // Friday 11 December
+	on := func(l Lesson, days int) Lesson {
+		l.Start, l.End = l.Start.AddDate(0, 0, days), l.End.AddDate(0, 0, days)
+		l.Date = l.Start.Format(time.DateOnly)
+		l.ID += l.Date
+		l.Status = "cancelled"
+		return l
+	}
+	ls := []Lesson{on(day()[0], 3), on(day()[1], 6), on(day()[2], 7)} // Friday, Monday, Tuesday
+	out := newPlan(friday("07:00"), map[string]string{}, NotifyCancelled).lessons(ls)
+	if len(out) != 2 || out[0].msg.Title != "Wiskunde vervalt vandaag" || out[1].msg.Title != "Engels vervalt op maandag 14 dec" {
+		t.Fatalf("%+v", out)
 	}
 }
 
@@ -235,8 +269,16 @@ func TestDayLabel(t *testing.T) {
 }
 
 type fakePub struct {
-	mu   sync.Mutex
-	msgs []ntfy.Message
+	mu      sync.Mutex
+	msgs    []ntfy.Message
+	deleted []string
+}
+
+func (f *fakePub) Delete(_ context.Context, topic, seq string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.deleted = append(f.deleted, topic+"/"+seq)
+	return nil
 }
 
 func (f *fakePub) Publish(_ context.Context, m ntfy.Message) error {
@@ -311,6 +353,18 @@ func TestNotifierRoundTrip(t *testing.T) {
 	n.Tick(ctx)
 	if m := pub.take(); len(m) != 0 {
 		t.Fatalf("nothing changed, sent %+v", m)
+	}
+
+	// Past notifications come off the phone, on the next tick.
+	if err := db.MarkNotifySent(ctx, user, map[string]string{"del:mold": "1", "del:mlater": "99999999999"}); err != nil {
+		t.Fatal(err)
+	}
+	n.Tick(ctx)
+	if len(pub.deleted) != 1 || pub.deleted[0] != topic+"/mold" {
+		t.Fatalf("deleted %v", pub.deleted)
+	}
+	if sent, _ := db.NotifySent(ctx, user); sent["del:mold"] != "" || sent["del:mlater"] == "" {
+		t.Fatalf("kept %v", sent)
 	}
 
 	n.FeedbackReply(ctx, user, "Opgelost!")

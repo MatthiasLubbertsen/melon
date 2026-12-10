@@ -26,8 +26,8 @@ const (
 	NotifyFeedback      = "feedback"      // an admin answered the profile's feedback
 	NotifyCancelled     = "cancelled"     // a lesson is cancelled (or back on)
 	NotifyChanged       = "changed"       // a lesson moved: room, teacher, time, group
-	NotifyNext          = "next"          // 3 minutes before a lesson: where it is
-	NotifyBreak         = "break"         // 5 minutes into a break: what comes after it
+	NotifyNext          = "next"          // 5 minutes before a lesson: where it is
+	NotifyBreak         = "break"         // 3 minutes into a break: what comes after it
 )
 
 // NotifyKinds lists every kind, in the order the settings show them.
@@ -37,22 +37,28 @@ var NotifyKinds = []string{NotifyCancelled, NotifyChanged, NotifyNext, NotifyBre
 // The reminders during the day are opt-in: they are a lot of notifications.
 var DefaultNotifyKinds = []string{NotifyCancelled, NotifyChanged, NotifyAnnouncements, NotifyFeedback}
 
+// Notifications about the day go away by themselves once they are no longer
+// true: a reminder when its lesson starts, the after-the-break list when the
+// break ends, a change when its lesson is over. Announcements and feedback
+// replies stay.
 const (
-	nextLead   = 3 * time.Minute  // a lesson reminder comes this long before it starts
-	breakDelay = 5 * time.Minute  // the after-the-break list comes this long into a break
+	nextLead   = 5 * time.Minute  // a lesson reminder comes this long before it starts
+	breakDelay = 3 * time.Minute  // the after-the-break list comes this long into a break
 	minBreak   = 10 * time.Minute // a shorter gap between lessons is changing rooms
 	// The schedule the poller works from may be this old.
 	notifyMaxAge = 5 * time.Minute
-	// Days ahead, today included, in which changes are reported.
-	notifyDays = 7
+	// Days read ahead, today included: enough to find the next school day
+	// after a weekend. Changes are only reported for today and that day.
+	notifyDays = 4
 	// No news about changes or announcements between these hours; it waits
 	// for the morning. Reminders follow the lessons, which are in the day.
 	quietFrom, quietUntil = 22, 7
 )
 
-// Publisher sends one notification. *ntfy.Client is one.
+// Publisher sends notifications and takes them back. *ntfy.Client is one.
 type Publisher interface {
 	Publish(ctx context.Context, m ntfy.Message) error
+	Delete(ctx context.Context, topic, sequenceID string) error
 }
 
 // Notifier sends a profile's notifications. A nil *Notifier means the
@@ -187,7 +193,6 @@ func (n *Notifier) NewTopic(ctx context.Context, userID string) (NotifyView, err
 		Topic:   old.Topic,
 		Title:   tr(l, "Dit onderwerp is vervangen", "This topic was replaced"),
 		Message: tr(l, "Melon stuurt hier niets meer heen. Abonneer je opnieuw vanuit de instellingen in Melon.", "Melon sends nothing here anymore. Subscribe again from the settings in Melon."),
-		Tags:    []string{"no_bell"},
 		Click:   n.Base,
 	})
 	return n.Settings(ctx, userID)
@@ -225,7 +230,6 @@ func (n *Notifier) Test(ctx context.Context, userID string) error {
 		Topic:   v.Topic,
 		Title:   tr(l, "Melon is verbonden", "Melon is connected"),
 		Message: tr(l, "Zo zien meldingen van Melon eruit.", "This is what notifications from Melon look like."),
-		Tags:    []string{"tada"},
 		Click:   n.Base,
 	})
 	if err != nil {
@@ -253,7 +257,6 @@ func (n *Notifier) FeedbackReply(ctx context.Context, userID, text string) {
 		Topic:   topic,
 		Title:   tr(l, "Antwoord op je feedback", "Reply to your feedback"),
 		Message: clip(text, 500),
-		Tags:    []string{"speech_balloon"},
 		Click:   n.Base,
 	})
 }
@@ -313,6 +316,8 @@ func (n *Notifier) Tick(ctx context.Context) {
 type outgoing struct {
 	msg  ntfy.Message
 	keys map[string]string
+	// expire is when to take it off the phone again; zero keeps it.
+	expire time.Time
 }
 
 func (n *Notifier) tickUser(ctx context.Context, set store.NotifySettings) {
@@ -320,11 +325,17 @@ func (n *Notifier) tickUser(ctx context.Context, set store.NotifySettings) {
 	for _, k := range set.Kinds {
 		kinds[k] = true
 	}
-	if !kinds[NotifyCancelled] && !kinds[NotifyChanged] && !kinds[NotifyNext] && !kinds[NotifyBreak] && !kinds[NotifyAnnouncements] {
-		return
-	}
 	topic, err := n.S.Box.Open(set.TopicEnc, notifyContext(set.UserID))
 	if err != nil {
+		return
+	}
+	sent, err := n.S.Store.NotifySent(ctx, set.UserID)
+	if err != nil {
+		return
+	}
+	now := n.now()
+	n.expire(ctx, set.UserID, topic, sent, now)
+	if !kinds[NotifyCancelled] && !kinds[NotifyChanged] && !kinds[NotifyNext] && !kinds[NotifyBreak] && !kinds[NotifyAnnouncements] {
 		return
 	}
 	rows, err := n.S.Store.Accounts(ctx, set.UserID)
@@ -339,11 +350,6 @@ func (n *Notifier) tickUser(ctx context.Context, set store.NotifySettings) {
 		}
 		accounts = append(accounts, a)
 	}
-	sent, err := n.S.Store.NotifySent(ctx, set.UserID)
-	if err != nil {
-		return
-	}
-	now := n.now()
 	quiet := now.Hour() >= quietFrom || now.Hour() < quietUntil
 	silent := map[string]string{}
 	var out []outgoing
@@ -384,15 +390,47 @@ func (n *Notifier) tickUser(ctx context.Context, set store.NotifySettings) {
 			silent["base:"+a.ID] = "1"
 		}
 	}
-	for _, o := range out {
+	for i, o := range out {
+		if !o.expire.IsZero() {
+			// Unique per notification, so a new one never replaces an older one.
+			o.msg.SequenceID = fmt.Sprintf("m%x%x", now.UnixNano(), i)
+		}
 		if n.publish(ctx, o.msg) {
 			for k, v := range o.keys {
 				silent[k] = v
+			}
+			if o.msg.SequenceID != "" {
+				silent["del:"+o.msg.SequenceID] = fmt.Sprint(o.expire.Unix())
 			}
 		}
 	}
 	if err := n.S.Store.MarkNotifySent(ctx, set.UserID, silent); err != nil {
 		slog.Warn("cannot remember sent notifications", "err", err)
+	}
+}
+
+// expire takes notifications off the phone once they are past. One that
+// cannot be deleted for a day is given up on.
+func (n *Notifier) expire(ctx context.Context, userID, topic string, sent map[string]string, now time.Time) {
+	var done []string
+	for k, v := range sent {
+		seq, ok := strings.CutPrefix(k, "del:")
+		if !ok {
+			continue
+		}
+		var at int64
+		fmt.Sscan(v, &at)
+		if at > now.Unix() {
+			continue
+		}
+		if err := n.Pub.Delete(ctx, topic, seq); err != nil && now.Unix()-at < 24*3600 {
+			slog.Warn("cannot delete notification", "err", err)
+			continue
+		}
+		done = append(done, k)
+	}
+	if err := n.S.Store.ForgetNotifySent(ctx, userID, done); err != nil {
+		slog.Warn("cannot forget deleted notifications", "err", err)
 	}
 }
 
@@ -440,12 +478,36 @@ func (p *plan) lessons(lessons []Lesson) []outgoing {
 }
 
 // lessonState is what a change is measured against.
+// Zermelo does not keep the order of teachers or rooms, so they are sorted:
+// the same lesson in another order is no change.
 func lessonState(l Lesson) string {
 	codes := make([]string, len(l.Teachers))
 	for i, t := range l.Teachers {
 		codes[i] = t.Code
 	}
-	return strings.Join([]string{l.Status, strings.Join(l.Changes, ","), fmt.Sprint(l.Start.Unix(), "-", l.End.Unix()), strings.Join(l.Locations, ","), strings.Join(codes, ",")}, "|")
+	rooms := slices.Clone(l.Locations)
+	changes := slices.Clone(l.Changes)
+	slices.Sort(codes)
+	slices.Sort(rooms)
+	slices.Sort(changes)
+	return strings.Join([]string{l.Status, strings.Join(changes, ","), fmt.Sprint(l.Start.Unix(), "-", l.End.Unix()), strings.Join(rooms, ","), strings.Join(codes, ",")}, "|")
+}
+
+// newsDays are the days changes are reported for: today and the next day
+// with lessons, so on a Friday that is Monday.
+func newsDays(lessons []Lesson, now time.Time) map[string]bool {
+	today := now.Format(time.DateOnly)
+	days := map[string]bool{today: true}
+	next := ""
+	for _, l := range lessons {
+		if l.Date > today && (next == "" || l.Date < next) {
+			next = l.Date
+		}
+	}
+	if next != "" {
+		days[next] = true
+	}
+	return days
 }
 
 // changes reports lessons that were cancelled, are back on, or moved, since
@@ -468,8 +530,9 @@ func (p *plan) changes(lessons []Lesson) []outgoing {
 		groups = append(groups, g)
 		return g
 	}
+	days := newsDays(lessons, p.now)
 	for _, l := range lessons {
-		if l.ID == "" || !l.Start.After(p.now) {
+		if l.ID == "" || !l.Start.After(p.now) || !days[l.Date] {
 			continue
 		}
 		key := fmt.Sprintf("les:%s:%s:%d", p.accountID, l.ID, l.Start.Unix())
@@ -505,7 +568,13 @@ func (p *plan) changes(lessons []Lesson) []outgoing {
 	}
 	var out []outgoing
 	for _, g := range groups {
-		out = append(out, outgoing{msg: p.changeMessage(g.kind, g.date, g.lessons), keys: g.keys})
+		end := g.lessons[0].End
+		for _, l := range g.lessons {
+			if l.End.After(end) {
+				end = l.End
+			}
+		}
+		out = append(out, outgoing{msg: p.changeMessage(g.kind, g.date, g.lessons), keys: g.keys, expire: end})
 	}
 	return out
 }
@@ -518,7 +587,6 @@ func (p *plan) changeMessage(kind, date string, lessons []Lesson) ntfy.Message {
 	var lines []string
 	switch kind {
 	case "cancelled":
-		m.Tags = []string{"x"}
 		if date == p.now.Format(time.DateOnly) {
 			m.Priority = 4
 		}
@@ -532,7 +600,6 @@ func (p *plan) changeMessage(kind, date string, lessons []Lesson) ntfy.Message {
 			}
 		}
 	case "back":
-		m.Tags = []string{"white_check_mark"}
 		if len(lessons) == 1 {
 			m.Title = p.title(tr(l, fmt.Sprintf("%s gaat %s toch door", lessonName(first), day), fmt.Sprintf("%s is back on %s", lessonName(first), day)))
 			lines = append(lines, when(first, l)+where(first, l))
@@ -543,7 +610,6 @@ func (p *plan) changeMessage(kind, date string, lessons []Lesson) ntfy.Message {
 			}
 		}
 	default:
-		m.Tags = []string{"arrows_counterclockwise"}
 		if len(lessons) == 1 {
 			m.Title = p.title(tr(l, fmt.Sprintf("%s %s gewijzigd", lessonName(first), day), fmt.Sprintf("%s changed %s", lessonName(first), day)))
 			lines = append(lines, when(first, l)+": "+changeText(first, l))
@@ -577,19 +643,14 @@ func (p *plan) next(lessons []Lesson) []outgoing {
 			continue
 		}
 		l := p.lang
-		m := ntfy.Message{Topic: p.topic, Tags: []string{"bell"}, Click: p.link(ls[0])}
-		if len(ls) == 1 {
-			m.Title = p.title(lessonName(ls[0]) + where(ls[0], l))
-			m.Message = tr(l, "Om ", "At ") + ls[0].Start.Format("15:04") + teachers(ls[0])
-		} else {
-			m.Title = p.title(tr(l, "Om ", "At ") + ls[0].Start.Format("15:04"))
-			var lines []string
-			for _, x := range ls {
-				lines = append(lines, lessonName(x)+where(x, l))
-			}
-			m.Message = strings.Join(lines, "\n")
+		m := ntfy.Message{Topic: p.topic, Click: p.link(ls[0])}
+		var parts []string
+		for _, x := range ls {
+			parts = append(parts, roomAndName(x))
 		}
-		out = append(out, outgoing{msg: m, keys: map[string]string{key: "1"}})
+		m.Title = p.title(tr(l, "Nu ", "Now ") + strings.Join(parts, " / "))
+		m.Message = ls[0].Start.Format("15:04") + "-" + ls[0].End.Format("15:04")
+		out = append(out, outgoing{msg: m, keys: map[string]string{key: "1"}, expire: ls[0].Start})
 	}
 	return out
 }
@@ -661,7 +722,7 @@ func (p *plan) breaks(lessons []Lesson) []outgoing {
 			if first == nil {
 				first = &x
 			}
-			lines = append(lines, x.Start.Format("15:04")+" "+lessonName(x)+where(x, l))
+			lines = append(lines, x.Start.Format("15:04")+" "+roomAndName(x))
 		}
 		if first == nil {
 			return nil
@@ -671,8 +732,9 @@ func (p *plan) breaks(lessons []Lesson) []outgoing {
 			title = tr(l, "Na het tussenuur", "After the free period")
 		}
 		return []outgoing{{
-			msg:  ntfy.Message{Topic: p.topic, Title: p.title(title), Message: strings.Join(lines, "\n"), Tags: []string{"coffee"}, Click: p.link(*first)},
-			keys: map[string]string{key: "1"},
+			msg:    ntfy.Message{Topic: p.topic, Title: p.title(title), Message: strings.Join(lines, "\n"), Click: p.link(*first)},
+			keys:   map[string]string{key: "1"},
+			expire: b.End,
 		}}
 	}
 	return nil
@@ -701,7 +763,7 @@ func (p *plan) announcements(school string, anns []Announcement) []outgoing {
 		}
 		p.silent[key] = "1" // so a second account at this school skips it
 		out = append(out, outgoing{
-			msg:  ntfy.Message{Topic: p.topic, Title: title, Message: clip(a.Text, 1000), Tags: []string{"loudspeaker"}, Click: p.base},
+			msg:  ntfy.Message{Topic: p.topic, Title: title, Message: clip(a.Text, 1000), Click: p.base},
 			keys: map[string]string{key: "1"},
 		})
 	}
@@ -770,15 +832,12 @@ func where(l Lesson, lang string) string {
 	return " in " + strings.Join(l.Locations, ", ")
 }
 
-func teachers(l Lesson) string {
-	var names []string
-	for _, t := range l.Teachers {
-		names = append(names, t.Name)
+// roomAndName is "B1, Biologie", or only the name when there is no room.
+func roomAndName(l Lesson) string {
+	if len(l.Locations) == 0 {
+		return lessonName(l)
 	}
-	if len(names) == 0 {
-		return ""
-	}
-	return ", " + strings.Join(names, ", ")
+	return strings.Join(l.Locations, ", ") + ", " + lessonName(l)
 }
 
 // changeText says what changed: "lokaal 214 (was 112)".

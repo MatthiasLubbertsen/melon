@@ -32,6 +32,18 @@ func TestPublish(t *testing.T) {
 	if auth != "Bearer tk_secret" || got.Topic != "melon-x" || got.Title != m.Title || got.Message != m.Message || got.Priority != 4 || got.Tags[0] != "x" {
 		t.Fatalf("%q %+v", auth, got)
 	}
+	var method, path string
+	del := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		method, path, auth = r.Method, r.URL.Path, r.Header.Get("Authorization")
+	}))
+	defer del.Close()
+	if err := New(del.URL, "tk_secret").Delete(context.Background(), "melon-x", "m1a2"); err != nil {
+		t.Fatal(err)
+	}
+	if method != http.MethodDelete || path != "/melon-x/m1a2" || auth != "Bearer tk_secret" {
+		t.Fatalf("delete: %s %s %q", method, path, auth)
+	}
+
 	err := c.Publish(context.Background(), Message{Topic: "melon-denied"})
 	if err == nil || !strings.Contains(err.Error(), "403") {
 		t.Fatalf("want a 403 error, got %v", err)
