@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTheme } from 'next-themes'
-import { ArrowLeft, BookOpen, ShieldCheck, Wrench, CalendarPlus, Eye, Info, KeyRound, Loader2, LogOut, Monitor, Moon, Pencil, Plus, RotateCcw, Search, Sun, Trash2, Unplug } from 'lucide-react'
+import { ArrowLeft, Bell, BellRing, BookOpen, ShieldCheck, Wrench, CalendarPlus, Eye, Info, KeyRound, Loader2, LogOut, Monitor, Moon, Pencil, Plus, RotateCcw, Search, Sun, Trash2, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,8 +16,8 @@ import { Avatar, Chip, ConfirmDialog, CopyField } from '@/components/bits'
 import { ImportPeople } from '@/components/ImportPeople'
 import { LinkDialog } from '@/components/LinkForm'
 import { PinForm } from '@/components/PinForm'
-import { api, type Account, type ApiKey, type Grant } from '@/lib/api'
-import { useI18n, type Lang } from '@/lib/i18n'
+import { api, type Account, type ApiKey, type Grant, type Notifications, type NotifyKind } from '@/lib/api'
+import { useI18n, type Key, type Lang } from '@/lib/i18n'
 import { useSession } from '@/lib/session'
 import { trackEvent } from '@/lib/track'
 import { cn } from '@/lib/utils'
@@ -297,7 +297,96 @@ function LookTab() {
   )
 }
 
-// ---- Connections: calendar, API keys, MCP, connected apps ----
+// ---- Connections: notifications, calendar, API keys, MCP, connected apps ----
+
+const NTFY_APPS = [
+  { label: 'Google Play', href: 'https://play.google.com/store/apps/details?id=io.heckel.ntfy' },
+  { label: 'App Store', href: 'https://apps.apple.com/app/ntfy/id1625396347' },
+  { label: 'F-Droid', href: 'https://f-droid.org/packages/io.heckel.ntfy/' },
+]
+
+/** The link that opens the subscription in the ntfy app. */
+function ntfyLink(server: string, topic: string) {
+  const insecure = server.startsWith('http://')
+  return `ntfy://${server.replace(/^https?:\/\//, '')}/${topic}${insecure ? '?secure=false' : ''}`
+}
+
+function NotificationsSection() {
+  const { t, lang, error } = useI18n()
+  const qc = useQueryClient()
+  const q = useQuery({ queryKey: ['notifications'], queryFn: api.notifications })
+  const put = (d: Notifications) => qc.setQueryData(['notifications'], d)
+  const onError = (e: unknown) => toast.error(error(e))
+  const toggle = useMutation({ mutationFn: (on: boolean) => (on ? api.setNotifications(null, lang) : api.disableNotifications()), onSuccess: put, onError })
+  const kinds = useMutation({ mutationFn: (k: NotifyKind[]) => api.setNotifications(k, lang), onSuccess: put, onError })
+  const topic = useMutation({ mutationFn: api.newNotifyTopic, onSuccess: (d) => (put(d), toast.success(t('notifyNewDone'))), onError })
+  const test = useMutation({ mutationFn: api.testNotification, onSuccess: () => toast.success(t('notifyTestDone')), onError })
+  const n = q.data
+  if (!n?.available) return null
+  const busy = toggle.isPending || kinds.isPending || topic.isPending
+  const setKind = (k: NotifyKind, on: boolean) => kinds.mutate(n.allKinds.filter((x) => (x === k ? on : n.kinds.includes(x))))
+  return (
+    <Section title={t('notifyTitle')} text={t('notifyText')}>
+      <Label className="flex min-h-11 items-center justify-between gap-3 text-sm font-normal">
+        {t('notifyOn')}
+        <Switch checked={n.enabled} disabled={busy} onCheckedChange={(on) => toggle.mutate(on)} />
+      </Label>
+      {n.enabled && n.topic && (
+        <>
+          <p className="text-sm text-muted-foreground">{t('notifyAllAccounts')}</p>
+          <div className="grid gap-2">
+            <p className="text-sm font-medium">{t('notifyStep1')}</p>
+            <div className="flex flex-wrap gap-2">
+              {NTFY_APPS.map((a) => (
+                <Button key={a.label} variant="outline" className="h-11" render={<a href={a.href} target="_blank" rel="noreferrer" />}>
+                  {a.label}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-2">
+            <p className="text-sm font-medium">{t('notifyStep2')}</p>
+            <div>
+              <Button className="h-11" render={<a href={ntfyLink(n.server, n.topic)} />}>
+                <Bell />
+                {t('notifySubscribe')}
+              </Button>
+            </div>
+            <p className="text-sm text-muted-foreground">{t('notifyManual')}</p>
+            <Label className="text-xs text-muted-foreground">{t('notifyServer')}</Label>
+            <CopyField value={n.server} />
+            <Label className="text-xs text-muted-foreground">{t('notifyTopic')}</Label>
+            <CopyField value={n.topic} />
+            <p className="text-sm text-muted-foreground">{t('notifySecret')}</p>
+          </div>
+          <div className="grid gap-1">
+            <p className="text-sm font-medium">{t('notifyKinds')}</p>
+            {n.allKinds.map((k) => (
+              <Label key={k} className="flex min-h-11 items-center justify-between gap-3 text-sm font-normal">
+                <span className="grid gap-0.5">
+                  <span>{t(`notifyKind_${k}` as Key)}</span>
+                  <span className="text-muted-foreground">{t(`notifyKindText_${k}` as Key)}</span>
+                </span>
+                <Switch checked={n.kinds.includes(k)} disabled={busy} onCheckedChange={(on) => setKind(k, on)} />
+              </Label>
+            ))}
+            <p className="text-sm text-muted-foreground">{t('notifyNight')}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button className="h-11" disabled={test.isPending} onClick={() => test.mutate()}>
+              {test.isPending ? <Loader2 className="animate-spin" /> : <BellRing />}
+              {t('notifyTest')}
+            </Button>
+            <Button variant="outline" className="h-11" disabled={busy} onClick={() => topic.mutate()}>
+              <RotateCcw />
+              {t('notifyNew')}
+            </Button>
+          </div>
+        </>
+      )}
+    </Section>
+  )
+}
 
 function CalendarSection() {
   const { t } = useI18n()
@@ -810,6 +899,7 @@ export function Settings() {
           <TogetherTab />
         </TabsContent>
         <TabsContent value="connect" className="grid gap-4">
+          <NotificationsSection />
           <CalendarSection />
           <KeysSection />
           <AppsSection />

@@ -205,7 +205,7 @@ var adminTools = []mcpTool{
 	},
 	{
 		Name: "admin_reply_feedback", Title: "Admin: answer feedback",
-		Description: "Answer in a feedback thread. The user sees it as a message from \"Melon\" the next time they open Melon (the feedback button gets a dot). Answering does not resolve the thread; use admin_resolve_feedback for that. Logged.",
+		Description: "Answer in a feedback thread. The user sees it as a message from \"Melon\" the next time they open Melon (the feedback button gets a dot), and gets a push notification if they turned those on. Answering does not resolve the thread; use admin_resolve_feedback for that. Logged.",
 		InputSchema: schema([]string{"id", "text"}, map[string]any{
 			"id":   feedbackIDProp,
 			"text": str("The answer, at most 4000 characters. Write it in Dutch unless the user wrote in another language."),
@@ -219,6 +219,7 @@ var adminTools = []mcpTool{
 			if err := s.Store.AddFeedbackMessage(ctx, id, p.UserID, true, text); err != nil {
 				return nil, notFound(err)
 			}
+			s.notifyFeedbackReply(id, text)
 			s.audit(ctx, p, "feedback_reply", id, "via MCP")
 			return s.peekThread(ctx, p, id)
 		},
