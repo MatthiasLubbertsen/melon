@@ -1005,6 +1005,15 @@ async function main() {
     await net.context.close()
   }
 
+  for (const theme of ['light', 'dark']) {
+    console.log(`not found, ${theme}`)
+    const { context, page, shot } = await session({ viewport: phone, theme })
+    await page.goto(`${BASE}/bestaat-niet`)
+    await page.getByRole('heading', { name: 'Deze pagina bestaat niet' }).waitFor()
+    await shot(`29-not-found-${theme}`)
+    await context.close()
+  }
+
   await browser.close()
   if (problems.length) {
     console.error(`\nBrowser reported problems:\n${[...new Set(problems)].join('\n')}`)
