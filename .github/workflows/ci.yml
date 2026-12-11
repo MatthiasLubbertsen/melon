@@ -7,7 +7,7 @@ on:
     branches: [claude/record-toggle-1796993476]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   record:
@@ -43,3 +43,11 @@ jobs:
           path: videos
           if-no-files-found: error
           retention-days: 3
+      - name: Commit the videos to this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p recordings && cp videos/*.webm recordings/
+          git add recordings
+          git commit -q -m "Toggle recordings [skip ci]"
+          git push -q origin HEAD:${{ github.ref_name }}
