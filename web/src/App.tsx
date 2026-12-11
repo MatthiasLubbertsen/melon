@@ -12,6 +12,7 @@ import { I18nProvider } from '@/lib/i18n'
 import { SessionProvider, useSession } from '@/lib/session'
 import { trackPage, type Page } from '@/lib/track'
 import { Consent } from '@/pages/Consent'
+import { NotFound } from '@/pages/NotFound'
 import { Schedule } from '@/pages/Schedule'
 import { Settings } from '@/pages/Settings'
 import { Welcome } from '@/pages/Welcome'
@@ -72,7 +73,7 @@ function NeedsAccount({ children }: { children: React.ReactNode }) {
 
 function NeedsAdmin({ children }: { children: React.ReactNode }) {
   const { session } = useSession()
-  return session.admin ? <>{children}</> : <Navigate to="/" replace />
+  return session.admin ? <>{children}</> : <NotFound />
 }
 
 export default function App() {
@@ -93,7 +94,7 @@ export default function App() {
                   <Route path="/info" element={<Info />} />
                   {/* /admin/feedback/<id> opens that feedback thread. */}
                   <Route path="/admin/*" element={<NeedsAdmin><Admin /></NeedsAdmin>} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
+                  <Route path="*" element={<NotFound />} />
                 </Routes>
               </Suspense>
               <PageTracker />

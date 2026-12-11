@@ -726,6 +726,9 @@ const nl = {
   err_invalid_request: 'Dat klopt niet helemaal. Controleer wat je invulde.',
   err_generic: 'Er ging iets mis. Probeer het opnieuw.',
   retry: 'Opnieuw proberen',
+  notFoundTitle: 'Deze pagina bestaat niet',
+  notFoundText: 'Die link klopt niet, of de pagina is verhuisd.',
+  notFoundBack: 'Terug naar je rooster',
 }
 
 const en: typeof nl = {
@@ -1446,6 +1449,9 @@ const en: typeof nl = {
   err_invalid_request: 'That is not quite right. Check what you entered.',
   err_generic: 'Something went wrong. Try again.',
   retry: 'Try again',
+  notFoundTitle: 'This page does not exist',
+  notFoundText: 'That link is wrong, or the page has moved.',
+  notFoundBack: 'Back to your schedule',
 }
 
 export type Lang = 'nl' | 'en'

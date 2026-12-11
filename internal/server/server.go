@@ -480,7 +480,8 @@ func (s *Server) staticHandler() http.Handler {
 				return
 			}
 		}
-		// Client-side routes all get the app shell.
+		// Client-side routes get the app shell. Any other address gets it too,
+		// so the app can show its own "not found" page, but with a 404.
 		index, err := fs.ReadFile(s.Static, "index.html")
 		if err != nil {
 			http.Error(w, "web app not built", http.StatusServiceUnavailable)
@@ -488,6 +489,20 @@ func (s *Server) staticHandler() http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
+		if !appRoute(r.URL.Path) {
+			w.WriteHeader(http.StatusNotFound)
+		}
 		w.Write(index)
 	})
+}
+
+// appRoute reports whether the web app has a screen at path. Keep it in step
+// with the routes in web/src/App.tsx. /admin stays a 200 for everyone: whether
+// someone may see it is the app's call, and it shows "not found" to non-admins.
+func appRoute(path string) bool {
+	switch path {
+	case "/", "/settings", "/docs", "/info", "/oauth/authorize", "/admin":
+		return true
+	}
+	return strings.HasPrefix(path, "/admin/")
 }
