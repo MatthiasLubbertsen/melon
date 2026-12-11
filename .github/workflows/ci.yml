@@ -1,25 +1,17 @@
+# Throwaway branch: records the week/day toggle from PR #118 as video.
+# Builds the app, runs it in demo mode and uploads the videos as an artifact.
 name: CI
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
+    branches: [claude/record-toggle-1796993476]
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
-env:
-  IMAGE: ghcr.io/${{ github.repository }}
-
 jobs:
-  test:
-    name: Build and test
+  record:
+    name: Record the week/day toggle
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,132 +23,23 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build web app
-        working-directory: web
+      - name: Build
         run: |
-          npm ci
-          npm run lint
-          npm run build
-      - name: Test backend
-        run: |
-          test -z "$(gofmt -l .)"
-          go vet ./...
-          go test ./...
-      - name: Build binary
-        run: CGO_ENABLED=0 go build -o melon ./cmd/melon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: melon-linux-amd64
-          path: melon
-          retention-days: 7
-
-  screenshots:
-    name: Screenshots (demo data)
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/download-artifact@v4
-        with:
-          name: melon-linux-amd64
+          (cd web && npm ci && npm run build)
+          CGO_ENABLED=0 go build -o melon ./cmd/melon
       - name: Install Playwright
         run: |
           npm install --no-save --prefix web/scripts playwright
           web/scripts/node_modules/.bin/playwright install --with-deps chromium
       - name: Start Melon in demo mode
-        # Demo mode serves generated data only. No real account or secret is
-        # available to this job. The demo parent is an admin so the
-        # screenshots can show the feedback inbox.
         run: |
-          chmod +x melon
-          MELON_DEMO=1 MELON_ADMINS=demo:o.devries MELON_DATA_DIR="$RUNNER_TEMP/melon" MELON_ADDR=127.0.0.1:8080 ./melon &
+          MELON_DEMO=1 MELON_DATA_DIR="$RUNNER_TEMP/melon" MELON_ADDR=127.0.0.1:8080 ./melon &
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
-      - name: Take screenshots
-        run: OUT=screenshots node web/scripts/screenshots.cjs
+      - name: Record
+        run: OUT=videos node web/scripts/record-toggle.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: screenshots
-          path: screenshots
+          name: videos
+          path: videos
           if-no-files-found: error
-      - name: Show the screenshots on the pull request
-        # Same-repo pull requests only: a fork's token cannot write.
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -eu
-          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          work="$RUNNER_TEMP/shots"
-          if git ls-remote --exit-code --heads "$remote" ci-screenshots >/dev/null 2>&1; then
-            git clone -q --depth 1 --branch ci-screenshots "$remote" "$work"
-          else
-            git init -q -b ci-screenshots "$work"
-            git -C "$work" remote add origin "$remote"
-          fi
-          short="${SHA:0:8}"
-          rm -rf "$work/pr-$PR"
-          mkdir -p "$work/pr-$PR/$short"
-          cp screenshots/*.png "$work/pr-$PR/$short/"
-          git -C "$work" add -A
-          git -C "$work" commit -q -m "Screenshots for #$PR at $short"
-          for try in 1 2 3; do
-            git -C "$work" push -q origin HEAD:ci-screenshots && break
-            git -C "$work" pull -q --rebase origin ci-screenshots
-          done
-          base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/ci-screenshots/pr-$PR/$short"
-          {
-            echo "### Screenshots (demo data) for \`$short\`"
-            echo
-            for f in screenshots/*.png; do
-              n="$(basename "$f")"
-              echo "<a href=\"$base/$n\"><img src=\"$base/$n\" width=\"180\" alt=\"${n%.png}\" title=\"${n%.png}\"></a>"
-            done
-          } > "$RUNNER_TEMP/comment.md"
-          gh pr comment "$PR" --edit-last --create-if-none --body-file "$RUNNER_TEMP/comment.md"
-
-  docker:
-    name: Docker image
-    needs: test
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
-        if: github.event_name != 'pull_request'
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-      - id: meta
-        uses: docker/metadata-action@v5
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
-            type=sha
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          platforms: linux/amd64,linux/arm64
-          # Pull requests only prove the image builds; nothing is published.
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: VERSION=${{ steps.meta.outputs.version }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          retention-days: 3
