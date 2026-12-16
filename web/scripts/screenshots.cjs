@@ -674,6 +674,22 @@ async function main() {
   await shot('12-api-docs-light')
   await context.close()
 
+  // The notifications card on a wide screen, closed fold and all.
+  for (const theme of ['light', 'dark']) {
+    const { context, page, shot } = await session({ viewport: { width: 1280, height: 1000 }, theme })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.goto(`${BASE}/settings`)
+    await page.getByRole('tab', { name: 'Koppelingen' }).click()
+    const notify = page.getByRole('switch', { name: 'Meldingen sturen' })
+    if ((await notify.getAttribute('aria-checked')) !== 'true') await notify.click()
+    await page.getByRole('link', { name: 'Openen in ntfy' }).waitFor()
+    await page.getByText('Meldingen op je telefoon').evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }))
+    await shot(`09-settings-notifications-desktop-${theme}`)
+    await context.close()
+  }
+
   // On a phone, swiping the row of days goes to another week on the same weekday: left is the
   // next week, right the previous one. A vertical drag on the row still scrolls the page.
   {
