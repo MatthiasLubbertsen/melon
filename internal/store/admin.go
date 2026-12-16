@@ -194,9 +194,13 @@ type ProfileSummary struct {
 	Keys      int
 }
 
+// demoSchool is zermelo.DemoSchool; the store does not import zermelo.
+const demoSchool = "demo"
+
 // Profiles finds profiles by profile id, account name, user code, school or
 // sign-in number. An empty query lists the most recently active ones. pin
 // narrows them to profiles with ("yes") or without ("no") a PIN sign-in.
+// Demo profiles, whose only accounts are on the demo school, are left out.
 func (s *Store) Profiles(ctx context.Context, query, pin string, limit int) ([]ProfileSummary, error) {
 	q := "%" + strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(strings.TrimSpace(query)) + "%"
 	rows, err := s.db.QueryContext(ctx, `SELECT u.id, u.created_at,
@@ -207,7 +211,9 @@ func (s *Store) Profiles(ctx context.Context, query, pin string, limit int) ([]P
 			OR EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND (a.display_name LIKE ? ESCAPE '\' OR a.zermelo_user LIKE ? ESCAPE '\' OR a.school LIKE ? ESCAPE '\' OR a.owner_name LIKE ? ESCAPE '\' OR a.owner_code LIKE ? ESCAPE '\'))
 			OR EXISTS (SELECT 1 FROM logins l WHERE l.user_id = u.id AND l.login LIKE ? ESCAPE '\'))
 			AND (? = '' OR (? = 'yes') = EXISTS (SELECT 1 FROM logins l WHERE l.user_id = u.id))
-		ORDER BY seen DESC, u.created_at DESC LIMIT ?`, q, q, q, q, q, q, q, q, pin, pin, limit)
+			AND NOT (EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.school = ?)
+				AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id AND a.school <> ?))
+		ORDER BY seen DESC, u.created_at DESC LIMIT ?`, q, q, q, q, q, q, q, q, pin, pin, demoSchool, demoSchool, limit)
 	if err != nil {
 		return nil, err
 	}
