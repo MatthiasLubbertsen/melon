@@ -2,7 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
 import { useTheme } from 'next-themes'
-import { ArrowLeft, Bell, BellRing, BookOpen, ShieldCheck, Wrench, CalendarPlus, Eye, Info, KeyRound, Loader2, LogOut, Monitor, Moon, Pencil, Plus, RotateCcw, Search, Sun, Trash2, Unplug } from 'lucide-react'
+import { ArrowLeft, Bell, BellRing, BookOpen, CircleHelp, ShieldCheck, Wrench, CalendarPlus, Eye, Info, KeyRound, Loader2, LogOut, Monitor, Moon, Pencil, Plus, RotateCcw, Search, Sun, Trash2, Unplug } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Avatar, Chip, ConfirmDialog, CopyField } from '@/components/bits'
+import { Collapse } from '@/components/Collapse'
 import { ImportPeople } from '@/components/ImportPeople'
 import { LinkDialog } from '@/components/LinkForm'
 import { PinForm } from '@/components/PinForm'
@@ -333,7 +334,6 @@ function NotificationsSection() {
       </Label>
       {n.enabled && n.topic && (
         <>
-          <p className="text-sm text-muted-foreground">{t('notifyAllAccounts')}</p>
           <div className="grid gap-2">
             <p className="text-sm font-medium">{t('notifyStep1')}</p>
             <div className="flex flex-wrap gap-2">
@@ -352,12 +352,16 @@ function NotificationsSection() {
                 {t('notifySubscribe')}
               </Button>
             </div>
-            <p className="text-sm text-muted-foreground">{t('notifyManual')}</p>
-            <Label className="text-xs text-muted-foreground">{t('notifyServer')}</Label>
-            <CopyField value={n.server} />
-            <Label className="text-xs text-muted-foreground">{t('notifyTopic')}</Label>
-            <CopyField value={n.topic} />
-            <p className="text-sm text-muted-foreground">{t('notifySecret')}</p>
+            <Collapse icon={<CircleHelp className="size-4 shrink-0 text-muted-foreground" />} title={t('notifyManualTitle')}>
+              <div className="grid gap-2 px-3 pt-1 pb-2">
+                <p className="text-muted-foreground">{t('notifyManual')}</p>
+                <Label className="text-xs text-muted-foreground">{t('notifyServer')}</Label>
+                <CopyField value={n.server} />
+                <Label className="text-xs text-muted-foreground">{t('notifyTopic')}</Label>
+                <CopyField value={n.topic} />
+                <p className="text-xs text-muted-foreground">{t('notifySecret')}</p>
+              </div>
+            </Collapse>
           </div>
           <div className="grid gap-1">
             <p className="text-sm font-medium">{t('notifyKinds')}</p>
@@ -365,12 +369,12 @@ function NotificationsSection() {
               <Label key={k} className="flex min-h-11 items-center justify-between gap-3 text-sm font-normal">
                 <span className="grid gap-0.5">
                   <span>{t(`notifyKind_${k}` as Key)}</span>
-                  <span className="text-muted-foreground">{t(`notifyKindText_${k}` as Key)}</span>
+                  {t(`notifyKindText_${k}` as Key) && <span className="text-xs text-muted-foreground">{t(`notifyKindText_${k}` as Key)}</span>}
                 </span>
                 <Switch checked={n.kinds.includes(k)} disabled={busy} onCheckedChange={(on) => setKind(k, on)} />
               </Label>
             ))}
-            <p className="text-sm text-muted-foreground">{t('notifyNight')}</p>
+            <p className="text-xs text-muted-foreground">{t('notifyNight')}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button className="h-11" disabled={test.isPending} onClick={() => test.mutate()}>
