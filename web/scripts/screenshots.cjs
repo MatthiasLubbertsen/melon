@@ -242,6 +242,8 @@ async function main() {
     if ((await next.getAttribute('aria-checked')) !== 'true') await next.click()
     await next.and(page.locator('[aria-checked="true"]:not([data-disabled])')).waitFor()
     await page.getByText('Meldingen op je telefoon').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    // The "added" toast from the Samen tab covers the card's title until it fades.
+    await page.locator('[data-sonner-toast]').waitFor({ state: 'detached' })
     await shot(`09-settings-notifications-${theme}`)
     await page.getByText('Waarover?').evaluate((el) => el.scrollIntoView({ block: 'start' }))
     await shot(`09-settings-notification-kinds-${theme}`)
