@@ -51,6 +51,11 @@ docker run -p 8080:8080 -v melon-data:/data \
 Keep `MELON_SECRET` somewhere safe: it encrypts the stored Zermelo tokens, and
 losing it means everyone has to link again.
 
+Every branch also gets a test image, `ghcr.io/matthiaslubbertsen/melon:dev-<branch>`
+(slashes become `-`), built by the Dev image workflow on each push. For a
+branch older than that workflow, run it by hand:
+`gh workflow run dev-image.yml -f branch=<branch>`.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `MELON_SECRET` | generated into the data dir | Master key for encrypting tokens at rest. Set it in production. |
