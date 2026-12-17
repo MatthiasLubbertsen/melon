@@ -328,7 +328,7 @@ function NotificationsSection() {
   const setKind = (k: NotifyKind, on: boolean) => kinds.mutate(n.allKinds.filter((x) => (x === k ? on : n.kinds.includes(x))))
   return (
     <Section title={t('notifyTitle')} text={t('notifyText')}>
-      <Label className="flex min-h-11 items-center justify-between gap-3 text-sm font-normal">
+      <Label className="-mt-1 flex min-h-8 items-center justify-between gap-3 text-sm font-normal">
         {t('notifyOn')}
         <Switch checked={n.enabled} disabled={busy} onCheckedChange={(on) => toggle.mutate(on)} />
       </Label>
@@ -363,10 +363,10 @@ function NotificationsSection() {
               </div>
             </Collapse>
           </div>
-          <div className="grid gap-1">
-            <p className="text-sm font-medium">{t('notifyKinds')}</p>
+          <div className="grid">
+            <p className="mb-1 text-sm font-medium">{t('notifyKinds')}</p>
             {n.allKinds.map((k) => (
-              <Label key={k} className="flex min-h-11 items-center justify-between gap-3 text-sm font-normal">
+              <Label key={k} className="flex items-center justify-between gap-3 py-1.5 text-sm font-normal">
                 <span className="grid gap-0.5">
                   <span>{t(`notifyKind_${k}` as Key)}</span>
                   {t(`notifyKindText_${k}` as Key) && <span className="text-xs text-muted-foreground">{t(`notifyKindText_${k}` as Key)}</span>}
@@ -374,7 +374,7 @@ function NotificationsSection() {
                 <Switch checked={n.kinds.includes(k)} disabled={busy} onCheckedChange={(on) => setKind(k, on)} />
               </Label>
             ))}
-            <p className="text-xs text-muted-foreground">{t('notifyNight')}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{t('notifyNight')}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button className="h-11" disabled={test.isPending} onClick={() => test.mutate()}>
