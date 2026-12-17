@@ -246,8 +246,24 @@ async function main() {
     // The second theme runs on the same data, so only the wording is stable.
     await page.getByText(/toegevoegd, \d+ stonden er al/).waitFor()
     await page.getByRole('tab', { name: 'Koppelingen' }).click()
-    await page.getByRole('switch').click()
+    // Notifications through ntfy. CI points Melon at an ntfy server that is not
+    // there, which is fine: nothing is sent until the poller finds news.
+    const notify = page.getByRole('switch', { name: 'Meldingen sturen' })
+    if ((await notify.getAttribute('aria-checked')) !== 'true') await notify.click()
+    await page.getByRole('link', { name: 'Openen in ntfy' }).waitFor()
+    const next = page.getByRole('switch', { name: /Volgende les/ })
+    if ((await next.getAttribute('aria-checked')) !== 'true') await next.click()
+    await next.and(page.locator('[aria-checked="true"]:not([data-disabled])')).waitFor()
+    await page.getByText('Meldingen op je telefoon').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    // The "added" toast from the Samen tab covers the card's title until it fades.
+    await page.locator('[data-sonner-toast]').waitFor({ state: 'detached' })
+    await shot(`09-settings-notifications-${theme}`)
+    await page.getByText('Waarover?').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await shot(`09-settings-notification-kinds-${theme}`)
+    const calendar = page.getByRole('switch', { name: 'Rooster delen met mijn agenda' })
+    await calendar.click()
     await page.getByRole('link', { name: 'Toevoegen aan agenda' }).waitFor()
+    await calendar.scrollIntoViewIfNeeded()
     await shot(`09-settings-connections-${theme}`)
 
     // OAuth consent, with a client registered just for this screenshot.
@@ -677,6 +693,22 @@ async function main() {
   await page.waitForLoadState('networkidle')
   await shot('12-api-docs-light')
   await context.close()
+
+  // The notifications card on a wide screen, closed fold and all.
+  for (const theme of ['light', 'dark']) {
+    const { context, page, shot } = await session({ viewport: { width: 1280, height: 1000 }, theme })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.goto(`${BASE}/settings`)
+    await page.getByRole('tab', { name: 'Koppelingen' }).click()
+    const notify = page.getByRole('switch', { name: 'Meldingen sturen' })
+    if ((await notify.getAttribute('aria-checked')) !== 'true') await notify.click()
+    await page.getByRole('link', { name: 'Openen in ntfy' }).waitFor()
+    await page.getByText('Meldingen op je telefoon').evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }))
+    await shot(`09-settings-notifications-desktop-${theme}`)
+    await context.close()
+  }
 
   // On a phone, swiping the row of days goes to another week on the same weekday: left is the
   // next week, right the previous one. A vertical drag on the row still scrolls the page.
