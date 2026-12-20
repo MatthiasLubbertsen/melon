@@ -1,4 +1,4 @@
-import { ArrowUpToLine, CalendarClock, CalendarDays, CalendarPlus, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, MoveHorizontal, NotebookPen, Rows3, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
+import { ArrowUpToLine, BellRing, CalendarClock, CalendarDays, CalendarPlus, CheckCheck, ClockAlert, LayoutGrid, CalendarRange, CalendarX, Coffee, GraduationCap, Hourglass, Info, Layers, ListChecks, MessageSquareHeart, MoveHorizontal, NotebookPen, Rows3, Pencil, Search, Users, WifiOff, type LucideIcon } from 'lucide-react'
 
 export type Release = {
   /** Stable and unique: what a browser remembers as the last note it showed. */
@@ -22,6 +22,13 @@ export const releases: Release[] = [
     icon: CalendarDays,
     nl: 'Wissel tussen een week en een dag, op je telefoon en op je computer.',
     en: 'Switch between the week and a single day, on your phone and your computer.',
+  },
+  {
+    id: 'ntfy-notifications',
+    date: '2026-12-08',
+    icon: BellRing,
+    nl: 'Krijg een melding op je telefoon bij uitval, wijzigingen of je volgende lokaal.',
+    en: 'Get a notification on your phone for cancellations, changes or your next room.',
   },
   {
     id: 'compact-lesson-cards',

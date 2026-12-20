@@ -883,7 +883,10 @@ func (s *Service) Schedule(ctx context.Context, p Principal, accountID string, q
 			return Schedule{}, err
 		}
 	}
-	s.Usage.Record(time.Now().In(s.Loc), p.Kind, len(out.Lessons))
+	// The notification poller reads every minute; that is not people looking.
+	if p.Kind != "notify" {
+		s.Usage.Record(time.Now().In(s.Loc), p.Kind, len(out.Lessons))
+	}
 	return out, nil
 }
 

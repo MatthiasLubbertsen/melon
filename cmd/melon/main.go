@@ -17,6 +17,7 @@ import (
 	"github.com/matthiaslubbertsen/melon/api"
 	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/core"
+	"github.com/matthiaslubbertsen/melon/internal/ntfy"
 	"github.com/matthiaslubbertsen/melon/internal/places"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/server"
@@ -121,6 +122,16 @@ func run() error {
 		Demo:       demo, Version: version, DefaultSchool: defaultSchool, Admins: admins,
 		Static: web.Dist(), OpenAPI: api.OpenAPI,
 	}
+	// Push notifications, when an ntfy server is configured. Melon publishes
+	// to MELON_NTFY_URL (an internal address is fine); people subscribe to
+	// MELON_NTFY_PUBLIC_URL, which defaults to the same.
+	if ntfyURL := strings.TrimRight(env("MELON_NTFY_URL", ""), "/"); ntfyURL != "" {
+		srv.Notify = &core.Notifier{
+			S: svc, Pub: ntfy.New(ntfyURL, env("MELON_NTFY_TOKEN", "")),
+			Server: strings.TrimRight(env("MELON_NTFY_PUBLIC_URL", ntfyURL), "/"),
+			Base:   srv.PublicURL,
+		}
+	}
 	httpServer := &http.Server{
 		Addr: addr, Handler: srv.Handler(),
 		ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
@@ -135,7 +146,8 @@ func run() error {
 		defer cancel()
 		_ = httpServer.Shutdown(shutdown)
 	}()
-	slog.Info("melon is listening", "addr", addr, "demo", demo, "version", version, "admins", admins.Count())
+	go srv.Notify.Run(ctx)
+	slog.Info("melon is listening", "addr", addr, "demo", demo, "version", version, "admins", admins.Count(), "notifications", srv.Notify != nil)
 	if err := httpServer.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

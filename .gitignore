@@ -7,3 +7,4 @@ web/dist/*
 *.log
 web/scripts/node_modules/
 web/scripts/package*.json
+.claude/worktrees/

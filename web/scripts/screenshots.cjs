@@ -23,6 +23,19 @@ async function main() {
   // it shows (see session()).
   const pinPrompt = (page) => page.getByRole('dialog', { name: /Maak een pincode|Create a PIN/ })
 
+  // Demo profiles are never asked for a PIN. Flows about the PIN prompt put
+  // the accounts on a made-up real school in the session answer instead.
+  // context.route also sees what a service worker fetches.
+  async function realSchool(context) {
+    await context.route('**/api/app/session', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const res = await route.fetch()
+      const body = await res.json()
+      for (const a of body.data?.accounts ?? []) a.school = 'voorbeeld'
+      await route.fulfill({ response: res, json: body })
+    })
+  }
+
   // Service workers are blocked unless a flow is about them: page.route() cannot
   // see requests that a service worker answers, and many flows rely on it.
   async function session({ viewport, theme, lang = 'nl', keepPinPrompt = false, serviceWorkers = 'block' }) {
@@ -233,8 +246,24 @@ async function main() {
     // The second theme runs on the same data, so only the wording is stable.
     await page.getByText(/toegevoegd, \d+ stonden er al/).waitFor()
     await page.getByRole('tab', { name: 'Koppelingen' }).click()
-    await page.getByRole('switch').click()
+    // Notifications through ntfy. CI points Melon at an ntfy server that is not
+    // there, which is fine: nothing is sent until the poller finds news.
+    const notify = page.getByRole('switch', { name: 'Meldingen sturen' })
+    if ((await notify.getAttribute('aria-checked')) !== 'true') await notify.click()
+    await page.getByRole('link', { name: 'Openen in ntfy' }).waitFor()
+    const next = page.getByRole('switch', { name: /Volgende les/ })
+    if ((await next.getAttribute('aria-checked')) !== 'true') await next.click()
+    await next.and(page.locator('[aria-checked="true"]:not([data-disabled])')).waitFor()
+    await page.getByText('Meldingen op je telefoon').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    // The "added" toast from the Samen tab covers the card's title until it fades.
+    await page.locator('[data-sonner-toast]').waitFor({ state: 'detached' })
+    await shot(`09-settings-notifications-${theme}`)
+    await page.getByText('Waarover?').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await shot(`09-settings-notification-kinds-${theme}`)
+    const calendar = page.getByRole('switch', { name: 'Rooster delen met mijn agenda' })
+    await calendar.click()
     await page.getByRole('link', { name: 'Toevoegen aan agenda' }).waitFor()
+    await calendar.scrollIntoViewIfNeeded()
     await shot(`09-settings-connections-${theme}`)
 
     // OAuth consent, with a client registered just for this screenshot.
@@ -295,10 +324,11 @@ async function main() {
 
   // Someone new links their school: the schedule loads behind a blur and asks
   // for a PIN, with the "Gekoppeld" toast still on top. "Later" puts it off
-  // until the next visit.
+  // until the next visit (see realSchool()).
   for (const theme of ['light', 'dark']) {
     console.log(`pin prompt, ${theme}`)
     const { context, page, shot } = await session({ viewport: phone, theme, keepPinPrompt: true })
+    await realSchool(context)
     await page.goto(BASE)
     await page.locator('#school').fill('demo')
     await page.locator('#secret').fill('123456789012')
@@ -693,6 +723,22 @@ async function main() {
   await shot('12-api-docs-light')
   await context.close()
 
+  // The notifications card on a wide screen, closed fold and all.
+  for (const theme of ['light', 'dark']) {
+    const { context, page, shot } = await session({ viewport: { width: 1280, height: 1000 }, theme })
+    await page.goto(BASE)
+    await page.getByRole('button', { name: 'Bekijk de demo' }).click()
+    await page.locator('[data-status]:visible').first().waitFor()
+    await page.goto(`${BASE}/settings`)
+    await page.getByRole('tab', { name: 'Koppelingen' }).click()
+    const notify = page.getByRole('switch', { name: 'Meldingen sturen' })
+    if ((await notify.getAttribute('aria-checked')) !== 'true') await notify.click()
+    await page.getByRole('link', { name: 'Openen in ntfy' }).waitFor()
+    await page.getByText('Meldingen op je telefoon').evaluate((el) => el.closest('[data-slot="card"]')?.scrollIntoView({ block: 'start' }))
+    await shot(`09-settings-notifications-desktop-${theme}`)
+    await context.close()
+  }
+
   // On a phone, swiping the row of days goes to another week on the same weekday: left is the
   // next week, right the previous one. A vertical drag on the row still scrolls the page.
   {
@@ -993,6 +1039,7 @@ async function main() {
   for (const theme of ['light', 'dark']) {
     console.log(`offline pin prompt, ${theme}`)
     const { context, page, shot } = await session({ viewport: phone, theme, serviceWorkers: 'allow', keepPinPrompt: true })
+    await realSchool(context)
     await page.goto(BASE)
     await page.getByRole('button', { name: 'Bekijk de demo' }).click()
     await pinPrompt(page).waitFor()
@@ -1004,6 +1051,7 @@ async function main() {
     await page.getByRole('button', { name: 'Later' }).click()
     await page.reload()
     await pinPrompt(page).waitFor()
+    await context.unrouteAll() // the schedule saved for offline use already has it
     await context.setOffline(true)
     await page.reload()
     await page.getByRole('button', { name: 'Bekijk je bewaarde rooster' }).click()

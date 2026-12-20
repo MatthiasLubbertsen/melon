@@ -86,7 +86,7 @@ func TestAdminSeesParentName(t *testing.T) {
 	admin := setupAdmins(t, zermelo.DemoSchool+":bkn")
 	admin.do("POST", "/api/app/demo", "", map[string]any{})
 	parent := admin.fresh()
-	if code, body := parent.do("POST", "/api/app/accounts", "", map[string]any{"school": "demo", "token": zermelo.DemoParentToken}); code != 201 {
+	if code, body := parent.do("POST", "/api/app/accounts", "", map[string]any{"school": "testschool", "token": zermelo.DemoParentToken}); code != 201 {
 		t.Fatalf("link parent: %d %v", code, body)
 	}
 	_, body := admin.do("GET", "/api/app/admin/profiles?q=Eva", "", nil)
