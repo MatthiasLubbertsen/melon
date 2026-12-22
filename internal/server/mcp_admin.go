@@ -121,7 +121,7 @@ var adminTools = []mcpTool{
 	},
 	{
 		Name: "admin_analytics", Title: "Admin: statistics",
-		Description: "How Melon is used over the last 30 days: page views and visits per day, top pages, where visitors came from, devices, whether it was opened as an installed app (PWA) or in a browser, browsers, operating systems, how long visits last, heatmaps by weekday and hour, and how often named events happened (homework added or finished, subjects renamed, searches, release notes seen, feedback sent, theme and language changes). Also, per school, its profiles and active profiles and the town it stands in. Nothing identifies a person.",
+		Description: "How Melon is used over the last 30 days: page views and visits per day, top pages, where visitors came from, devices, whether it was opened as an installed app (PWA) or in a browser, browsers, operating systems, how long visits last, heatmaps by weekday and hour, and how often named events happened (homework added or finished, subjects renamed, searches, release notes seen, feedback sent, theme and language changes). Also, per school, its profiles and active profiles and the town it stands in; and `notify`: how many profiles and accounts have push notifications on (demo accounts left out), which kinds they want, and how many notifications were sent or failed per day and per kind. Nothing identifies a person.",
 		InputSchema: schema(nil, map[string]any{}), Annotations: adminReadOnly,
 		run: func(ctx context.Context, s *Server, _ core.Principal, _ mcpArgs) (any, error) {
 			return s.analytics(ctx)

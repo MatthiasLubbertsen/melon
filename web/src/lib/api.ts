@@ -219,6 +219,21 @@ export type AdminAnalytics = {
   /** Visits per length bar, shortest first. */
   lengths: number[]
   events: { name: string; total: number; details: Labelled[]; days: number[] }[]
+  /** Push notifications. Demo accounts are left out of `use` and `kinds`. */
+  notify: {
+    available: boolean
+    use: { profiles: number; profilesOn: number; active: number; activeOn: number; accounts: number; accountsOn: number }
+    /** Profiles with notifications on that want each kind. */
+    kinds: Labelled[]
+    /** Last 30 days, as are failed, sentKinds and days. */
+    sent: number
+    failed: number
+    sentKinds: Labelled[]
+    days: { day: string; sent: number; failed: number }[]
+    /** Everything sent since counting began, on this day ('' for never). */
+    total: number
+    since: string
+  }
   /** Weekday (Monday first) by hour, last 4 weeks. */
   heat: { profiles: number[][]; visits: number[][]; views: number[][] }
   /** Per school: its profiles, those that opened Melon in the last 30 days, and where it is. */

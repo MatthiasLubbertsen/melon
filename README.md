@@ -125,7 +125,9 @@ it only counts once it is linked, and linking proves it with Zermelo.
   `?ref=poster` you add to an address yourself), device, browser and operating
   system, whether Melon was opened as an installed app or in a browser, how long visits last, and how often things happen: homework added
   and finished, subjects renamed, searches, "Nieuw in Melon" opened, feedback
-  sent, theme and language changes. Homework and feedback made before the
+  sent, theme and language changes. Also push notifications: how many
+  profiles and accounts have them on, for what, and how many went out per day
+  and kind. Homework and feedback made before the
   statistics existed are counted by the day they were made.
 - **Users**: search by name, user number, school or profile id. Per profile:
   linked accounts, sign-in and lock status, devices, API keys and connected

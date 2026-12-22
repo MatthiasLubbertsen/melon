@@ -31,6 +31,10 @@ const (
 	NotifyBreak         = "break"         // 3 minutes into a break: what comes after it
 )
 
+// NotifyService is what the statistics count test notifications and the
+// message about a replaced topic as. Nobody can turn it off.
+const NotifyService = "service"
+
 // NotifyKinds lists every kind, in the order the settings show them.
 var NotifyKinds = []string{NotifyCancelled, NotifyChanged, NotifyNext, NotifyBreak, NotifyAnnouncements, NotifyFeedback}
 
@@ -234,7 +238,7 @@ func (n *Notifier) NewTopic(ctx context.Context, userID string) (NotifyView, err
 		return old, err
 	}
 	l := set.Lang
-	n.publish(ctx, ntfy.Message{
+	n.publish(ctx, NotifyService, ntfy.Message{
 		Topic:   old.Topic,
 		Title:   tr(l, "Dit onderwerp is vervangen", "This topic was replaced"),
 		Message: tr(l, "Melon stuurt hier niets meer heen. Abonneer je opnieuw vanuit de instellingen in Melon.", "Melon sends nothing here anymore. Subscribe again from the settings in Melon."),
@@ -298,7 +302,7 @@ func (n *Notifier) Test(ctx context.Context, userID string) error {
 		return err
 	}
 	l := set.Lang
-	err = n.Pub.Publish(ctx, ntfy.Message{
+	err = n.send(ctx, NotifyService, ntfy.Message{
 		Topic:   v.Topic,
 		Title:   tr(l, "Melon is verbonden", "Melon is connected"),
 		Message: tr(l, "Zo zien meldingen van Melon eruit.", "This is what notifications from Melon look like."),
@@ -329,7 +333,7 @@ func (n *Notifier) FeedbackReply(ctx context.Context, userID, text string) {
 		return
 	}
 	l := set.Lang
-	n.publish(ctx, ntfy.Message{
+	n.publish(ctx, NotifyFeedback, ntfy.Message{
 		Topic:   topic,
 		Title:   tr(l, "Antwoord op je feedback", "Reply to your feedback"),
 		Message: clip(text, 500),
@@ -337,8 +341,18 @@ func (n *Notifier) FeedbackReply(ctx context.Context, userID, text string) {
 	})
 }
 
-func (n *Notifier) publish(ctx context.Context, m ntfy.Message) bool {
-	if err := n.Pub.Publish(ctx, m); err != nil {
+// send publishes a notification and counts it for the admin statistics.
+func (n *Notifier) send(ctx context.Context, kind string, m ntfy.Message) error {
+	err := n.Pub.Publish(ctx, m)
+	// Count it even when time ran out while sending.
+	if cerr := n.S.Store.CountNotify(context.WithoutCancel(ctx), n.now().Format(time.DateOnly), kind, err == nil); cerr != nil {
+		slog.Warn("cannot count notification", "err", cerr)
+	}
+	return err
+}
+
+func (n *Notifier) publish(ctx context.Context, kind string, m ntfy.Message) bool {
+	if err := n.send(ctx, kind, m); err != nil {
 		slog.Warn("cannot send notification", "err", err)
 		return false
 	}
@@ -390,6 +404,7 @@ func (n *Notifier) Tick(ctx context.Context) {
 
 // outgoing is a notification with the keys to remember once it is sent.
 type outgoing struct {
+	kind string // one of NotifyKinds
 	msg  ntfy.Message
 	keys map[string]string
 	// expire is when to take it off the phone again; zero keeps it.
@@ -471,7 +486,7 @@ func (n *Notifier) tickUser(ctx context.Context, set store.NotifySettings) {
 			// Unique per notification, so a new one never replaces an older one.
 			o.msg.SequenceID = fmt.Sprintf("m%x%x", now.UnixNano(), i)
 		}
-		if n.publish(ctx, o.msg) {
+		if n.publish(ctx, o.kind, o.msg) {
 			for k, v := range o.keys {
 				silent[k] = v
 			}
@@ -644,13 +659,17 @@ func (p *plan) changes(lessons []Lesson) []outgoing {
 	}
 	var out []outgoing
 	for _, g := range groups {
+		kind := NotifyCancelled // a lesson that is back on is the same switch
+		if g.kind == "changed" {
+			kind = NotifyChanged
+		}
 		end := g.lessons[0].End
 		for _, l := range g.lessons {
 			if l.End.After(end) {
 				end = l.End
 			}
 		}
-		out = append(out, outgoing{msg: p.changeMessage(g.kind, g.date, g.lessons), keys: g.keys, expire: end})
+		out = append(out, outgoing{kind: kind, msg: p.changeMessage(g.kind, g.date, g.lessons), keys: g.keys, expire: end})
 	}
 	return out
 }
@@ -726,7 +745,7 @@ func (p *plan) next(lessons []Lesson) []outgoing {
 		}
 		m.Title = p.title(tr(l, "Nu ", "Now ") + strings.Join(parts, " / "))
 		m.Message = ls[0].Start.Format("15:04") + "-" + ls[0].End.Format("15:04")
-		out = append(out, outgoing{msg: m, keys: map[string]string{key: "1"}, expire: ls[0].Start})
+		out = append(out, outgoing{kind: NotifyNext, msg: m, keys: map[string]string{key: "1"}, expire: ls[0].Start})
 	}
 	return out
 }
@@ -808,6 +827,7 @@ func (p *plan) breaks(lessons []Lesson) []outgoing {
 			title = tr(l, "Na het tussenuur", "After the free period")
 		}
 		return []outgoing{{
+			kind:   NotifyBreak,
 			msg:    ntfy.Message{Topic: p.topic, Title: p.title(title), Message: strings.Join(lines, "\n"), Click: p.link(*first)},
 			keys:   map[string]string{key: "1"},
 			expire: b.End,
@@ -839,6 +859,7 @@ func (p *plan) announcements(school string, anns []Announcement) []outgoing {
 		}
 		p.silent[key] = "1" // so a second account at this school skips it
 		out = append(out, outgoing{
+			kind: NotifyAnnouncements,
 			msg:  ntfy.Message{Topic: p.topic, Title: title, Message: clip(a.Text, 1000), Click: p.base},
 			keys: map[string]string{key: "1"},
 		})

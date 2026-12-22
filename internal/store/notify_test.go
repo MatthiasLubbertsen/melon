@@ -65,3 +65,48 @@ func TestNotifyBackfill(t *testing.T) {
 	defer s.db.Close()
 	check(map[string]bool{"demo1": true})
 }
+
+func TestNotifyUse(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.db.Close()
+	ctx := context.Background()
+	if u, err := s.NotifyUse(ctx, 0); err != nil || u.Profiles != 0 || u.AccountsOn != 0 {
+		t.Fatalf("empty: %+v %v", u, err)
+	}
+	for user, accounts := range map[string][]struct {
+		school string
+		on     bool
+	}{
+		"both": {{"jfc", true}, {"abc", false}, {"demo", true}},
+		"off":  {{"jfc", false}},
+		"demo": {{"demo", true}}, // only looking around: not counted
+	} {
+		if err := s.CreateUser(ctx, user); err != nil {
+			t.Fatal(err)
+		}
+		for _, a := range accounts {
+			id, err := s.UpsertAccount(ctx, Account{ID: user + a.school, UserID: user, School: a.school, ZermeloUser: "1", Role: "student"}, func(string) []byte { return []byte("x") })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetAccountNotify(ctx, user, id, a.on); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if user != "off" {
+			if err := s.SetNotifySettings(ctx, user, []byte("t"), []string{"changed", "next"}, "nl"); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if _, err := s.db.Exec(`INSERT INTO sessions (token_hash, user_id, created_at, last_seen, expires_at) VALUES ('a', 'both', 1, 100, 200), ('b', 'both', 1, 100, 200), ('c', 'off', 1, 10, 200)`); err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.NotifyUse(ctx, 50)
+	if err != nil || u.Profiles != 2 || u.ProfilesOn != 1 || u.Active != 1 || u.ActiveOn != 1 || u.Accounts != 3 || u.AccountsOn != 1 || u.Kinds["changed"] != 1 || u.Kinds["next"] != 1 || len(u.Kinds) != 2 {
+		t.Fatalf("%+v %v", u, err)
+	}
+}

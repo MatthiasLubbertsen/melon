@@ -847,6 +847,22 @@ async function main() {
       await v.close() // the browser reports how long the page was in view
       await visitor.close()
     }
+    // Demo accounts are left out of who has notifications on, and CI sends
+    // none, so those numbers are made up here.
+    await page.route('**/api/app/admin/analytics*', async (route) => {
+      const res = await route.fetch()
+      const body = await res.json()
+      const n = body.data.notify
+      if (!n.available) throw new Error('no notification statistics')
+      const rows = (list, values) => list.forEach((k, i) => (k.n = values[i]))
+      Object.assign(n.use, { profiles: 42, profilesOn: 17, active: 31, activeOn: 16, accounts: 51, accountsOn: 19 })
+      rows(n.kinds, [17, 15, 9, 6, 12, 14])
+      n.days.forEach((d, i) => Object.assign(d, { sent: [0, 0, 41, 38, 45, 36, 52][(i + 3) % 7] + (i % 3), failed: i === 20 ? 9 : 0 }))
+      Object.assign(n, { sent: n.days.reduce((a, d) => a + d.sent, 0), failed: 9, since: n.days[0].day })
+      n.total = n.sent
+      rows(n.sentKinds, [96, 141, n.sent - 460, 173, 24, 5, 21])
+      await route.fulfill({ response: res, json: body })
+    })
     await page.getByRole('tab', { name: 'Statistieken' }).click()
     await page.getByText('Bezoeken per dag', { exact: true }).waitFor()
     await shot('30-admin-stats-light')
@@ -863,6 +879,8 @@ async function main() {
     await shot('24-admin-opened-light')
     await card('Wat mensen doen')
     await shot('32-admin-stats-events-light')
+    await card('Meldingen (ntfy)')
+    await shot('34-admin-stats-notifications-light')
     await page.getByRole('tab', { name: 'Overzicht' }).click()
 
     // The log sits behind a button in the header, not in the tabs. Make a few

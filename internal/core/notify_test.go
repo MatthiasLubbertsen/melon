@@ -2,6 +2,8 @@ package core
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -272,6 +274,7 @@ type fakePub struct {
 	mu      sync.Mutex
 	msgs    []ntfy.Message
 	deleted []string
+	fail    error
 }
 
 func (f *fakePub) Delete(_ context.Context, topic, seq string) error {
@@ -284,6 +287,9 @@ func (f *fakePub) Delete(_ context.Context, topic, seq string) error {
 func (f *fakePub) Publish(_ context.Context, m ntfy.Message) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.fail != nil {
+		return f.fail
+	}
 	f.msgs = append(f.msgs, m)
 	return nil
 }
@@ -378,6 +384,16 @@ func TestNotifierRoundTrip(t *testing.T) {
 	}
 	if m := pub.take(); len(m) != 1 || m[0].Topic != topic || !strings.Contains(m[0].Title, "vervangen") {
 		t.Fatalf("old topic told: %+v", m)
+	}
+
+	// The statistics count what went out and what did not, per kind.
+	pub.fail = errors.New("ntfy is down")
+	n.FeedbackReply(ctx, user, "x")
+	pub.fail = nil
+	days, err := db.NotifyDays(ctx)
+	want := []store.NotifyDay{{Day: "2026-12-08", Kind: NotifyFeedback, Sent: 1, Failed: 1}, {Day: "2026-12-08", Kind: NotifyService, Sent: 2}}
+	if err != nil || !slices.Equal(days, want) {
+		t.Fatalf("counted %+v %v, want %+v", days, err, want)
 	}
 
 	if v, err = n.Disable(ctx, user, acc.ID); err != nil || v.Enabled {

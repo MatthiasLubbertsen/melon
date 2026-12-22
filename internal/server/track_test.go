@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/matthiaslubbertsen/melon/internal/core"
 	"github.com/matthiaslubbertsen/melon/internal/zermelo"
 )
 
@@ -202,6 +203,12 @@ func TestTrackAndAnalytics(t *testing.T) {
 	}
 	if sum(heat["views"]) != 3 || sum(heat["visits"]) != 2 {
 		t.Fatalf("heat: views %v visits %v", sum(heat["views"]), sum(heat["visits"]))
+	}
+
+	// Notifications: this server has no ntfy, but the numbers keep their shape.
+	push := a["notify"].(map[string]any)
+	if push["available"] != false || len(list(t, push, "days")) != analyticsDays || len(list(t, push, "kinds")) != len(core.NotifyKinds) {
+		t.Fatalf("notify: %v", push)
 	}
 
 	// Only admins see any of it, and nothing about people is in it.
