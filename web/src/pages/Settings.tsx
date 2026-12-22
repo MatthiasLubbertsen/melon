@@ -314,25 +314,29 @@ function ntfyLink(server: string, topic: string) {
 
 function NotificationsSection() {
   const { t, lang, error } = useI18n()
+  const { active, accounts } = useSession()
   const qc = useQueryClient()
+  const [accountId, setAccountId] = useState(active!.id)
   const q = useQuery({ queryKey: ['notifications'], queryFn: api.notifications })
   const put = (d: Notifications) => qc.setQueryData(['notifications'], d)
   const onError = (e: unknown) => toast.error(error(e))
-  const toggle = useMutation({ mutationFn: (on: boolean) => (on ? api.setNotifications(null, lang) : api.disableNotifications()), onSuccess: put, onError })
-  const kinds = useMutation({ mutationFn: (k: NotifyKind[]) => api.setNotifications(k, lang), onSuccess: put, onError })
+  const toggle = useMutation({ mutationFn: (on: boolean) => (on ? api.enableNotifications(accountId, lang) : api.disableNotifications(accountId)), onSuccess: put, onError })
+  const kinds = useMutation({ mutationFn: (k: NotifyKind[]) => api.setNotifyKinds(k, lang), onSuccess: put, onError })
   const topic = useMutation({ mutationFn: api.newNotifyTopic, onSuccess: (d) => (put(d), toast.success(t('notifyNewDone'))), onError })
   const test = useMutation({ mutationFn: api.testNotification, onSuccess: () => toast.success(t('notifyTestDone')), onError })
   const n = q.data
   if (!n?.available) return null
+  const on = n.accounts.includes(accountId)
   const busy = toggle.isPending || kinds.isPending || topic.isPending
   const setKind = (k: NotifyKind, on: boolean) => kinds.mutate(n.allKinds.filter((x) => (x === k ? on : n.kinds.includes(x))))
   return (
     <Section title={t('notifyTitle')} text={t('notifyText')}>
+      <AccountPicker value={accountId} onChange={setAccountId} />
       <Label className="-mt-1 flex min-h-8 items-center justify-between gap-3 text-sm font-normal">
         {t('notifyOn')}
-        <Switch checked={n.enabled} disabled={busy} onCheckedChange={(on) => toggle.mutate(on)} />
+        <Switch checked={on} disabled={busy} onCheckedChange={(on) => toggle.mutate(on)} />
       </Label>
-      {n.enabled && n.topic && (
+      {on && n.topic && (
         <>
           <div className="grid gap-2">
             <p className="text-sm font-medium">{t('notifyStep1')}</p>
@@ -365,6 +369,7 @@ function NotificationsSection() {
           </div>
           <div className="grid">
             <p className="mb-1 text-sm font-medium">{t('notifyKinds')}</p>
+            {accounts.length > 1 && <p className="mb-1 text-xs text-muted-foreground">{t('notifyKindsShared')}</p>}
             {n.allKinds.map((k) => (
               <Label key={k} className="flex items-center justify-between gap-3 py-1.5 text-sm font-normal">
                 <span className="grid gap-0.5">

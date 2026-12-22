@@ -19,26 +19,28 @@ function useDuration() {
   return (secs: number) => (secs < 60 ? t('durSec', { n: f.n(secs) }) : t('durMin', { m: f.n(Math.floor(secs / 60)), s: f.n(secs % 60) }))
 }
 
-type Row = { key: string; label: string; n: number }
+/** Of is what this row is a share of, when every row has its own whole. */
+type Row = { key: string; label: string; n: number; of?: number }
 
 /**
  * Counts as horizontal bars with their share, in the caller's order. Compact
  * puts the bar under the label, for narrow cards where a bar beside it would
- * shrink to nothing.
+ * shrink to nothing. Of is what the shares are of, when that is not the sum of
+ * the rows (someone can want several kinds).
  */
-function BarList({ rows, color = 'bg-honeydew', compact = false }: { rows: Row[]; color?: string; compact?: boolean }) {
+function BarList({ rows, color = 'bg-honeydew', compact = false, of }: { rows: Row[]; color?: string; compact?: boolean; of?: number }) {
   const f = useFormat()
-  const total = rows.reduce((a, r) => a + r.n, 0)
-  const max = Math.max(1, ...rows.map((r) => r.n))
+  const total = of ?? rows.reduce((a, r) => a + r.n, 0)
+  const max = Math.max(1, of ?? 0, ...rows.map((r) => r.n))
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">–</p>
-  const bar = (n: number) => (
+  const bar = ({ n, of: whole }: Row) => (
     <div className={cn('overflow-hidden rounded-full bg-muted', compact ? 'h-2' : 'h-2.5')} aria-hidden="true">
-      <div className={cn('h-full rounded-full', color)} style={{ width: `${(n / max) * 100}%` }} />
+      <div className={cn('h-full rounded-full', color)} style={{ width: `${Math.min(100, (n / (whole === undefined ? max : Math.max(1, whole))) * 100)}%` }} />
     </div>
   )
-  const count = (n: number) => (
+  const count = ({ n, of: whole }: Row) => (
     <>
-      {f.n(n)} <span className="text-xs text-muted-foreground">{pct(n, total)}%</span>
+      {f.n(n)} <span className="text-xs text-muted-foreground">{pct(n, whole ?? total)}%</span>
     </>
   )
   return (
@@ -50,17 +52,17 @@ function BarList({ rows, color = 'bg-honeydew', compact = false }: { rows: Row[]
               <dt className="min-w-0 truncate" title={r.label}>
                 {r.label}
               </dt>
-              <dd className="shrink-0 text-right tabular-nums">{count(r.n)}</dd>
+              <dd className="shrink-0 text-right tabular-nums">{count(r)}</dd>
             </div>
-            {bar(r.n)}
+            {bar(r)}
           </div>
         ) : (
           <div key={r.key || '-'} className="grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto] items-center gap-2 text-sm">
             <dt className="truncate" title={r.label}>
               {r.label}
             </dt>
-            {bar(r.n)}
-            <dd className="min-w-14 text-right tabular-nums">{count(r.n)}</dd>
+            {bar(r)}
+            <dd className="min-w-14 text-right tabular-nums">{count(r)}</dd>
           </div>
         ),
       )}
@@ -280,6 +282,95 @@ function Events({ data }: { data: AdminAnalytics }) {
   )
 }
 
+/** Push notifications: who has them on, for what, and how many went out. */
+function Push({ data }: { data: AdminAnalytics['notify'] }) {
+  const { t } = useI18n()
+  const f = useFormat()
+  const [hover, setHover] = useState<number | null>(null)
+  const { use, days } = data
+  const max = Math.max(1, ...days.map((d) => d.sent + d.failed))
+  const last = days[days.length - 1]
+  const shown = days[hover ?? days.length - 1]
+  const rows = (list: Labelled[]): Row[] => list.map((k) => ({ key: k.key, n: k.n, label: k.key === 'service' ? t('pushService') : t(`notifyKind_${k.key}` as Key) }))
+  return (
+    <Section title={t('pushTitle')} text={t('pushText')}>
+      <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
+        <Stat label={t('pushProfiles')} value={`${pct(use.profilesOn, use.profiles)}%`} sub={t('pushOf', { on: f.n(use.profilesOn), all: f.n(use.profiles) })} />
+        <Stat label={t('pushActive')} value={`${pct(use.activeOn, use.active)}%`} sub={t('pushActiveSub', { on: f.n(use.activeOn), all: f.n(use.active) })} />
+        <Stat label={t('pushAccounts')} value={`${pct(use.accountsOn, use.accounts)}%`} sub={t('pushOf', { on: f.n(use.accountsOn), all: f.n(use.accounts) })} />
+        <Stat label={t('pushSent')} value={f.n(data.sent)} sub={t('pushSentSub', { today: f.n(last.sent) })} />
+        <Stat label={t('pushOpened')} value={f.n(data.opened)} sub={t('pushOpenedSub', { p: pct(data.opened, data.sent) })} />
+        <Stat label={t('pushFailed')} value={f.n(data.failed)} sub={t('pushFailedSub', { p: pct(data.failed, data.sent + data.failed) })} />
+      </div>
+      <p className="flex flex-wrap items-baseline gap-x-2 text-sm" aria-live="polite">
+        <span className="font-medium first-letter:uppercase">{f.dayOnly(shown.day)}</span>
+        <span className="text-muted-foreground">{t('pushDayTip', { sent: f.n(shown.sent), opened: f.n(shown.opened), failed: f.n(shown.failed) })}</span>
+      </p>
+      <div aria-hidden="true" onMouseLeave={() => setHover(null)}>
+        <div className="flex h-28 items-end gap-0.5 border-b border-border">
+          {days.map((d, i) => (
+            <div key={d.day} className={cn('flex h-full min-w-0 flex-1 flex-col justify-end transition-opacity', hover !== null && hover !== i && 'opacity-50')} onMouseEnter={() => setHover(i)}>
+              <div className="rounded-t-[4px] bg-destructive" style={{ height: d.failed ? `max(2px, ${(d.failed / max) * 100}%)` : 0 }} />
+              <div className={cn('bg-honeydew', !d.failed && 'rounded-t-[4px]')} style={{ height: d.sent ? `max(2px, ${(d.sent / max) * 100}%)` : 0 }} />
+            </div>
+          ))}
+        </div>
+        <div className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+          <span>{f.day(`${days[0].day}T12:00:00`)}</span>
+          <span>{f.day(`${last.day}T12:00:00`)}</span>
+        </div>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-sm bg-honeydew" />
+            {t('pushSent')}
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="size-2.5 rounded-sm bg-destructive" />
+            {t('pushFailed')}
+          </span>
+        </div>
+      </div>
+      <table className="sr-only">
+        <caption>{t('pushTable')}</caption>
+        <thead>
+          <tr>
+            <th>{t('colDay')}</th>
+            <th>{t('pushSent')}</th>
+            <th>{t('pushOpened')}</th>
+            <th>{t('pushFailed')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.day}>
+              <td>{d.day}</td>
+              <td>{d.sent}</td>
+              <td>{d.opened}</td>
+              <td>{d.failed}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="grid gap-5 md:grid-cols-3">
+        <div className="grid content-start gap-2">
+          <h3 className="text-sm font-medium">{t('pushKinds')}</h3>
+          <BarList compact rows={rows(data.kinds)} of={use.profilesOn} />
+        </div>
+        <div className="grid content-start gap-2">
+          <h3 className="text-sm font-medium">{t('pushSentKinds')}</h3>
+          <BarList compact rows={rows(data.sentKinds)} />
+        </div>
+        <div className="grid content-start gap-2">
+          <h3 className="text-sm font-medium">{t('pushOpenedKinds')}</h3>
+          {/* Each kind against how many of that kind went out. */}
+          <BarList compact rows={rows(data.openedKinds).map((r, i) => ({ ...r, of: data.sentKinds[i].n }))} />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">{data.since ? t('pushNote', { total: f.n(data.total), date: f.day(`${data.since}T12:00:00`) }) : t('pushNone')}</p>
+    </Section>
+  )
+}
+
 export function StatsTab() {
   const { t, lang, locale } = useI18n()
   const f = useFormat()
@@ -307,12 +398,13 @@ export function StatsTab() {
           <BarList compact rows={d.pages.map((p) => ({ key: p.key, label: t(`page_${p.key}` as Key), n: p.n }))} />
         </Section>
         <Section title={t('statsFromTitle')} text={t('statsFromText')}>
-          <BarList compact rows={rows(d.referrers)} />
+          <BarList compact rows={rows(d.referrers, (k) => (k === 'ntfy' ? t('statsFromPush') : k))} />
         </Section>
       </div>
       <Visitors data={d} />
       <Lengths data={d} />
       <Events data={d} />
+      {d.notify.available && <Push data={d.notify} />}
       <p className="px-1 text-xs text-muted-foreground">
         {t('statsPrivacy', { days: d.retentionDays })} {since && t('statsSince', { date: since })}
       </p>

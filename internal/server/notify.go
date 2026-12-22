@@ -14,7 +14,8 @@ import (
 func (s *Server) notifyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/app/notifications", s.sessionOnly(s.handleNotifyGet))
 	mux.HandleFunc("PUT /api/app/notifications", s.sessionOnly(s.handleNotifySet))
-	mux.HandleFunc("DELETE /api/app/notifications", s.sessionOnly(s.handleNotifyOff))
+	mux.HandleFunc("POST /api/app/accounts/{account}/notifications", s.sessionOnly(s.handleNotifyOn))
+	mux.HandleFunc("DELETE /api/app/accounts/{account}/notifications", s.sessionOnly(s.handleNotifyOff))
 	mux.HandleFunc("POST /api/app/notifications/topic", s.sessionOnly(s.handleNotifyTopic))
 	mux.HandleFunc("POST /api/app/notifications/test", s.sessionOnly(s.handleNotifyTest))
 }
@@ -40,7 +41,26 @@ func (s *Server) handleNotifySet(w http.ResponseWriter, r *http.Request, p core.
 		writeErr(w, err)
 		return
 	}
-	v, err := s.Notify.Enable(r.Context(), p.UserID, body.Kinds, body.Lang)
+	v, err := s.Notify.SetKinds(r.Context(), p.UserID, body.Kinds, body.Lang)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": v})
+}
+
+func (s *Server) handleNotifyOn(w http.ResponseWriter, r *http.Request, p core.Principal) {
+	if !s.notWhileViewingAs(w, r) {
+		return
+	}
+	var body struct {
+		Lang string `json:"lang"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeErr(w, err)
+		return
+	}
+	v, err := s.Notify.Enable(r.Context(), p.UserID, r.PathValue("account"), body.Lang)
 	if err != nil {
 		writeErr(w, err)
 		return
@@ -52,7 +72,7 @@ func (s *Server) handleNotifyOff(w http.ResponseWriter, r *http.Request, p core.
 	if !s.notWhileViewingAs(w, r) {
 		return
 	}
-	v, err := s.Notify.Disable(r.Context(), p.UserID)
+	v, err := s.Notify.Disable(r.Context(), p.UserID, r.PathValue("account"))
 	if err != nil {
 		writeErr(w, err)
 		return

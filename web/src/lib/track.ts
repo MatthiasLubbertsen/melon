@@ -64,7 +64,29 @@ function installed(): boolean {
   }
 }
 
+/** Set when a push notification's link opened Melon, until a visit has used it. */
+let fromPush = false
+
+/**
+ * Counts a push notification's link (?push=kind) and takes the mark off the
+ * address, so a refresh or a shared link does not count again. Runs before
+ * the app starts, because opening a lesson tidies the address too.
+ */
+export function trackPush() {
+  const url = new URL(location.href)
+  const kind = url.searchParams.get('push')
+  if (!kind) return
+  url.searchParams.delete('push')
+  history.replaceState(history.state, '', url)
+  fromPush = true
+  send({ type: 'event', event: 'push_open', detail: kind })
+}
+
 function referrer(): string {
+  if (fromPush) {
+    fromPush = false
+    return 'ntfy'
+  }
   const q = new URLSearchParams(location.search)
   return q.get('ref') || q.get('utm_source') || document.referrer || ''
 }

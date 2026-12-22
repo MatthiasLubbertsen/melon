@@ -125,38 +125,41 @@ CREATE TABLE IF NOT EXISTS admin_log (
 
 // columns are added to tables that existed before them. CREATE TABLE above
 // cannot do that for a database made by an older version.
-var columns = []struct{ table, name, ddl string }{
+// backfill, when there is one, runs once: right after the column is added.
+var columns = []struct{ table, name, ddl, backfill string }{
 	// Set for sessions an admin opened as someone else; they never slide.
-	{"sessions", "impersonator", "TEXT"},
+	{"sessions", "impersonator", "TEXT", ""},
 	// Set on keys and app authorizations an admin made to reach the admin
 	// MCP tools. Only counts while the profile is still an admin.
-	{"api_keys", "admin", "INTEGER NOT NULL DEFAULT 0"},
-	{"oauth_grants", "admin", "INTEGER NOT NULL DEFAULT 0"},
+	{"api_keys", "admin", "INTEGER NOT NULL DEFAULT 0", ""},
+	{"oauth_grants", "admin", "INTEGER NOT NULL DEFAULT 0", ""},
 	// Set on a child's account linked through a parent's token: the parent's
 	// own Zermelo code. zermelo_user is then the child's.
-	{"accounts", "owner_code", "TEXT NOT NULL DEFAULT ''"},
+	{"accounts", "owner_code", "TEXT NOT NULL DEFAULT ''", ""},
 	// A name the user gave the account, shown instead of the Zermelo name.
-	{"accounts", "nickname", "TEXT NOT NULL DEFAULT ''"},
+	{"accounts", "nickname", "TEXT NOT NULL DEFAULT ''", ""},
 	// The parent's own name on a child's account, since display_name is the child's.
-	{"accounts", "owner_name", "TEXT NOT NULL DEFAULT ''"},
+	{"accounts", "owner_name", "TEXT NOT NULL DEFAULT ''", ""},
 	// The last release note the profile was shown. NULL for profiles from
 	// before release notes existed; new profiles start at '' (nothing to
 	// catch up on).
-	{"users", "releases_seen", "TEXT"},
+	{"users", "releases_seen", "TEXT", ""},
 	// The name on the linked account that was open when feedback was sent,
 	// so a parent's report says which child it is about.
-	{"feedback", "account_name", "TEXT NOT NULL DEFAULT ''"},
+	{"feedback", "account_name", "TEXT NOT NULL DEFAULT ''", ""},
 	// When a feedback message was last edited; NULL when never.
-	{"feedback_messages", "edited_at", "INTEGER"},
+	{"feedback_messages", "edited_at", "INTEGER", ""},
 	// When the user and when an admin last opened a feedback thread, for
 	// read receipts. 0 when never (or before this was kept).
-	{"feedback", "user_read_at", "INTEGER NOT NULL DEFAULT 0"},
-	{"feedback", "admin_read_at", "INTEGER NOT NULL DEFAULT 0"},
+	{"feedback", "user_read_at", "INTEGER NOT NULL DEFAULT 0", ""},
+	{"feedback", "admin_read_at", "INTEGER NOT NULL DEFAULT 0", ""},
 	// What kind of appointment a detention is: Nakomen, SO, Herkansing, ...
-	{"detentions", "label", "TEXT NOT NULL DEFAULT ''"},
+	{"detentions", "label", "TEXT NOT NULL DEFAULT ''", ""},
 	// How a visit was opened: "app" (an installed web app, a PWA) or "browser".
 	// Empty for visits from before this was counted.
-	{"web_visits", "display", "TEXT NOT NULL DEFAULT ''"},
+	{"web_visits", "display", "TEXT NOT NULL DEFAULT ''", ""},
+	// Whether the account's notifications are sent (see notifyBackfill).
+	{"accounts", "notify", "INTEGER NOT NULL DEFAULT 0", notifyBackfill},
 }
 
 func Open(dataDir string) (*Store, error) {
@@ -175,7 +178,20 @@ func Open(dataDir string) (*Store, error) {
 			return nil, err
 		}
 		if n == 0 {
-			if _, err := db.Exec(`ALTER TABLE ` + c.table + ` ADD COLUMN ` + c.name + ` ` + c.ddl); err != nil {
+			tx, err := db.Begin()
+			if err != nil {
+				return nil, err
+			}
+			defer tx.Rollback()
+			if _, err := tx.Exec(`ALTER TABLE ` + c.table + ` ADD COLUMN ` + c.name + ` ` + c.ddl); err != nil {
+				return nil, err
+			}
+			if c.backfill != "" {
+				if _, err := tx.Exec(c.backfill); err != nil {
+					return nil, err
+				}
+			}
+			if err := tx.Commit(); err != nil {
 				return nil, err
 			}
 		}
@@ -412,6 +428,8 @@ type Account struct {
 	// OwnerName is the parent's own name on such an account.
 	OwnerName string
 	Nickname  string
+	// Notify is whether this account's notifications are sent.
+	Notify bool
 }
 
 // TokenUser is whose token the account holds: the parent for a child's
@@ -424,11 +442,11 @@ func (a Account) TokenUser() string {
 	return a.ZermeloUser
 }
 
-const accountCols = `id, user_id, school, zermelo_user, display_name, role, wide, token_enc, token_expires, cal_enc, created_at, owner_code, nickname, owner_name`
+const accountCols = `id, user_id, school, zermelo_user, display_name, role, wide, token_enc, token_expires, cal_enc, created_at, owner_code, nickname, owner_name, notify`
 
 func scanAccount(row interface{ Scan(...any) error }) (Account, error) {
 	var a Account
-	err := row.Scan(&a.ID, &a.UserID, &a.School, &a.ZermeloUser, &a.DisplayName, &a.Role, &a.Wide, &a.TokenEnc, &a.TokenExpires, &a.CalEnc, &a.CreatedAt, &a.OwnerCode, &a.Nickname, &a.OwnerName)
+	err := row.Scan(&a.ID, &a.UserID, &a.School, &a.ZermeloUser, &a.DisplayName, &a.Role, &a.Wide, &a.TokenEnc, &a.TokenExpires, &a.CalEnc, &a.CreatedAt, &a.OwnerCode, &a.Nickname, &a.OwnerName, &a.Notify)
 	return a, one(err)
 }
 

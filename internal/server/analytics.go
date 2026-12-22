@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -176,6 +177,10 @@ func (s *Server) analytics(ctx context.Context) (map[string]any, error) {
 		}
 		schools = append(schools, map[string]any{"school": r.School, "profiles": r.Profiles, "active": r.Active, "places": ps})
 	}
+	notify, err := s.notifyStats(ctx, first, today)
+	if err != nil {
+		return nil, err
+	}
 	oldest, err := s.Store.OldestView(ctx)
 	if err != nil {
 		return nil, err
@@ -205,6 +210,7 @@ func (s *Server) analytics(ctx context.Context) (map[string]any, error) {
 		"lengths":     bars,
 		"lengthEdges": lengthBuckets,
 		"events":      events,
+		"notify":      notify,
 		// Heatmaps by weekday (Monday first) and hour over the last 4 weeks:
 		// profiles that opened Melon, visits, and page views.
 		"heat": map[string]any{"profiles": profiles["heat"], "visits": heatVisits, "views": heatViews},
@@ -264,4 +270,74 @@ func (s *Server) eventSeries(ctx context.Context, first, today time.Time, sinceD
 		out = append(out, map[string]any{"name": name, "total": a.total, "details": details, "days": a.perDay})
 	}
 	return out, nil
+}
+
+// notifyStats is who has push notifications on, for what, and how many went
+// out. "Sent" means the ntfy server took it: Melon cannot see whether it
+// reached a phone.
+func (s *Server) notifyStats(ctx context.Context, first, today time.Time) (map[string]any, error) {
+	use, err := s.Store.NotifyUse(ctx, time.Now().AddDate(0, 0, -analyticsDays).Unix())
+	if err != nil {
+		return nil, err
+	}
+	kinds := []labelled{}
+	for _, k := range core.NotifyKinds {
+		kinds = append(kinds, labelled{k, int64(use.Kinds[k])})
+	}
+	rows, err := s.Store.NotifyDays(ctx)
+	if err != nil {
+		return nil, err
+	}
+	from := first.Format(time.DateOnly)
+	events, err := s.Store.EventsSince(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	var opened int64
+	openedDay, openedKind := map[string]int64{}, map[string]int64{}
+	for _, e := range events {
+		if e.Name == analytics.PushOpen {
+			opened += e.N
+			openedDay[e.Day] += e.N
+			openedKind[e.Detail] += e.N
+		}
+	}
+	since := ""
+	if len(rows) > 0 {
+		since = rows[0].Day
+	}
+	var sent, failed, total int64
+	perDay := map[string][2]int64{}
+	perKind := map[string]int64{}
+	for _, r := range rows {
+		total += r.Sent
+		if r.Day < from {
+			continue
+		}
+		sent += r.Sent
+		failed += r.Failed
+		perKind[r.Kind] += r.Sent
+		d := perDay[r.Day]
+		perDay[r.Day] = [2]int64{d[0] + r.Sent, d[1] + r.Failed}
+	}
+	sentKinds, openedKinds := []labelled{}, []labelled{}
+	for _, k := range append(slices.Clone(core.NotifyKinds), core.NotifyService) {
+		sentKinds = append(sentKinds, labelled{k, perKind[k]})
+		openedKinds = append(openedKinds, labelled{k, openedKind[k]})
+	}
+	days := []map[string]any{}
+	for d := first; !d.After(today); d = d.AddDate(0, 0, 1) {
+		k := d.Format(time.DateOnly)
+		days = append(days, map[string]any{"day": k, "sent": perDay[k][0], "failed": perDay[k][1], "opened": openedDay[k]})
+	}
+	return map[string]any{
+		"available": s.Notify != nil,
+		"use":       use,
+		"kinds":     kinds,
+		// The last 30 days; total is everything since counting began.
+		"sent": sent, "failed": failed, "sentKinds": sentKinds, "days": days,
+		// Times someone came to Melon through a notification's link.
+		"opened": opened, "openedKinds": openedKinds,
+		"total": total, "since": since,
+	}, nil
 }
