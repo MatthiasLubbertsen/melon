@@ -127,7 +127,7 @@ it only counts once it is linked, and linking proves it with Zermelo.
   and finished, subjects renamed, searches, "Nieuw in Melon" opened, feedback
   sent, theme and language changes. Also push notifications: how many
   profiles and accounts have them on, for what, and how many went out per day
-  and kind. Homework and feedback made before the
+  and kind, and how often their link back to Melon was opened. Homework and feedback made before the
   statistics existed are counted by the day they were made.
 - **Users**: search by name, user number, school or profile id. Per profile:
   linked accounts, sign-in and lock status, devices, API keys and connected

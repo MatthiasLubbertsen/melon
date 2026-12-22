@@ -24,6 +24,9 @@ const (
 	FeedbackSent  = "feedback_sent"
 )
 
+// PushOpen is reported by the browser; see core.Notifier for the link.
+const PushOpen = "push_open"
+
 // ClientEvents are the things only the browser knows about, with the details
 // it may report. Anything else is refused, so nobody can fill the table.
 var ClientEvents = map[string][]string{
@@ -34,6 +37,9 @@ var ClientEvents = map[string][]string{
 	// server cannot tell a dialog that was shown from a profile it quietly
 	// marked as caught up.
 	"release": {""},
+	// Melon was opened from a push notification of this kind. Shown with the
+	// notification numbers and not in EventOrder.
+	PushOpen: {"cancelled", "changed", "next", "break", "announcements", "feedback", "service"},
 }
 
 // EventOrder is the order events are shown in.

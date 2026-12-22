@@ -205,10 +205,19 @@ func TestTrackAndAnalytics(t *testing.T) {
 		t.Fatalf("heat: views %v visits %v", sum(heat["views"]), sum(heat["visits"]))
 	}
 
+	admin.track(map[string]any{"type": "event", "event": "push_open", "detail": "next"}, nil)
+	if code := admin.track(map[string]any{"type": "event", "event": "push_open", "detail": "nonsense"}, nil); code != 400 {
+		t.Fatalf("an unknown kind of notification: %d", code)
+	}
+	_, body = admin.do("GET", "/api/app/admin/analytics", "", nil)
+	a = data(t, body)
 	// Notifications: this server has no ntfy, but the numbers keep their shape.
 	push := a["notify"].(map[string]any)
 	if push["available"] != false || len(list(t, push, "days")) != analyticsDays || len(list(t, push, "kinds")) != len(core.NotifyKinds) {
 		t.Fatalf("notify: %v", push)
+	}
+	if push["opened"] != 1.0 || find(t, list(t, push, "openedKinds"), "key", "next")["n"] != 1.0 {
+		t.Fatalf("opened: %v", push)
 	}
 
 	// Only admins see any of it, and nothing about people is in it.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"sort"
 	"strings"
@@ -343,12 +344,29 @@ func (n *Notifier) FeedbackReply(ctx context.Context, userID, text string) {
 
 // send publishes a notification and counts it for the admin statistics.
 func (n *Notifier) send(ctx context.Context, kind string, m ntfy.Message) error {
+	m.Click = pushLink(m.Click, kind)
 	err := n.Pub.Publish(ctx, m)
 	// Count it even when time ran out while sending.
 	if cerr := n.S.Store.CountNotify(context.WithoutCancel(ctx), n.now().Format(time.DateOnly), kind, err == nil); cerr != nil {
 		slog.Warn("cannot count notification", "err", cerr)
 	}
 	return err
+}
+
+// pushLink marks a link into Melon with the kind of notification it is on.
+// The web app counts it as opened and takes the mark off the address.
+func pushLink(link, kind string) string {
+	u, err := url.Parse(link)
+	if link == "" || err != nil {
+		return link
+	}
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	q := u.Query()
+	q.Set("push", kind)
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 func (n *Notifier) publish(ctx context.Context, kind string, m ntfy.Message) bool {

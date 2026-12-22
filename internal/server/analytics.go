@@ -288,6 +288,20 @@ func (s *Server) notifyStats(ctx context.Context, first, today time.Time) (map[s
 	if err != nil {
 		return nil, err
 	}
+	from := first.Format(time.DateOnly)
+	events, err := s.Store.EventsSince(ctx, from)
+	if err != nil {
+		return nil, err
+	}
+	var opened int64
+	openedDay, openedKind := map[string]int64{}, map[string]int64{}
+	for _, e := range events {
+		if e.Name == analytics.PushOpen {
+			opened += e.N
+			openedDay[e.Day] += e.N
+			openedKind[e.Detail] += e.N
+		}
+	}
 	since := ""
 	if len(rows) > 0 {
 		since = rows[0].Day
@@ -295,7 +309,6 @@ func (s *Server) notifyStats(ctx context.Context, first, today time.Time) (map[s
 	var sent, failed, total int64
 	perDay := map[string][2]int64{}
 	perKind := map[string]int64{}
-	from := first.Format(time.DateOnly)
 	for _, r := range rows {
 		total += r.Sent
 		if r.Day < from {
@@ -307,14 +320,15 @@ func (s *Server) notifyStats(ctx context.Context, first, today time.Time) (map[s
 		d := perDay[r.Day]
 		perDay[r.Day] = [2]int64{d[0] + r.Sent, d[1] + r.Failed}
 	}
-	sentKinds := []labelled{}
+	sentKinds, openedKinds := []labelled{}, []labelled{}
 	for _, k := range append(slices.Clone(core.NotifyKinds), core.NotifyService) {
 		sentKinds = append(sentKinds, labelled{k, perKind[k]})
+		openedKinds = append(openedKinds, labelled{k, openedKind[k]})
 	}
 	days := []map[string]any{}
 	for d := first; !d.After(today); d = d.AddDate(0, 0, 1) {
 		k := d.Format(time.DateOnly)
-		days = append(days, map[string]any{"day": k, "sent": perDay[k][0], "failed": perDay[k][1]})
+		days = append(days, map[string]any{"day": k, "sent": perDay[k][0], "failed": perDay[k][1], "opened": openedDay[k]})
 	}
 	return map[string]any{
 		"available": s.Notify != nil,
@@ -322,6 +336,8 @@ func (s *Server) notifyStats(ctx context.Context, first, today time.Time) (map[s
 		"kinds":     kinds,
 		// The last 30 days; total is everything since counting began.
 		"sent": sent, "failed": failed, "sentKinds": sentKinds, "days": days,
+		// Times someone came to Melon through a notification's link.
+		"opened": opened, "openedKinds": openedKinds,
 		"total": total, "since": since,
 	}, nil
 }

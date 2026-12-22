@@ -847,19 +847,32 @@ async function main() {
       await v.close() // the browser reports how long the page was in view
       await visitor.close()
     }
+    // Someone taps a notification: it counts once and the mark leaves the address.
+    {
+      const visitor = await browser.newContext({ viewport: phone, userAgent: safariPhone, hasTouch: true, locale: 'nl-NL' })
+      const v = await visitor.newPage()
+      const counted = v.waitForResponse((r) => r.url().endsWith('/api/app/track') && r.request().postData().includes('push_open'))
+      await v.goto(`${BASE}/?push=next`)
+      if ((await counted).status() !== 204) throw new Error('an opened notification was not counted')
+      if (new URL(v.url()).search) throw new Error(`the address keeps ${v.url()}`)
+      await visitor.close()
+    }
     // Demo accounts are left out of who has notifications on, and CI sends
     // none, so those numbers are made up here.
     await page.route('**/api/app/admin/analytics*', async (route) => {
       const res = await route.fetch()
       const body = await res.json()
       const n = body.data.notify
-      if (!n.available) throw new Error('no notification statistics')
+      if (!n.available || !n.opened) throw new Error('no notification statistics')
       const rows = (list, values) => list.forEach((k, i) => (k.n = values[i]))
       Object.assign(n.use, { profiles: 42, profilesOn: 17, active: 31, activeOn: 16, accounts: 51, accountsOn: 19 })
       rows(n.kinds, [17, 15, 9, 6, 12, 14])
       n.days.forEach((d, i) => Object.assign(d, { sent: [0, 0, 41, 38, 45, 36, 52][(i + 3) % 7] + (i % 3), failed: i === 20 ? 9 : 0 }))
       Object.assign(n, { sent: n.days.reduce((a, d) => a + d.sent, 0), failed: 9, since: n.days[0].day })
       n.total = n.sent
+      rows(n.openedKinds, [58, 71, 64, 22, 15, 4, 9])
+      n.opened = 243
+      n.days.forEach((d) => (d.opened = Math.round(d.sent / 4)))
       rows(n.sentKinds, [96, 141, n.sent - 460, 173, 24, 5, 21])
       await route.fulfill({ response: res, json: body })
     })

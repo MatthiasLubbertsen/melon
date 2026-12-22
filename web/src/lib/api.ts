@@ -229,7 +229,10 @@ export type AdminAnalytics = {
     sent: number
     failed: number
     sentKinds: Labelled[]
-    days: { day: string; sent: number; failed: number }[]
+    days: { day: string; sent: number; failed: number; opened: number }[]
+    /** Times someone came to Melon through a notification's link, last 30 days. */
+    opened: number
+    openedKinds: Labelled[]
     /** Everything sent since counting began, on this day ('' for never). */
     total: number
     since: string

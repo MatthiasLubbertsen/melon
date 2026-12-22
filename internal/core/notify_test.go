@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/matthiaslubbertsen/melon/internal/analytics"
 	"github.com/matthiaslubbertsen/melon/internal/ntfy"
 	"github.com/matthiaslubbertsen/melon/internal/secret"
 	"github.com/matthiaslubbertsen/melon/internal/store"
@@ -374,7 +375,7 @@ func TestNotifierRoundTrip(t *testing.T) {
 	}
 
 	n.FeedbackReply(ctx, user, "Opgelost!")
-	if m := pub.take(); len(m) != 1 || m[0].Message != "Opgelost!" {
+	if m := pub.take(); len(m) != 1 || m[0].Message != "Opgelost!" || m[0].Click != "https://melon.example/?push=feedback" {
 		t.Fatalf("feedback: %+v", m)
 	}
 
@@ -410,6 +411,22 @@ func TestNotifierRoundTrip(t *testing.T) {
 	var none *Notifier
 	if v, _ := none.Settings(ctx, user); v.Available {
 		t.Fatal("no server, not available")
+	}
+}
+
+func TestPushLink(t *testing.T) {
+	lesson := lessonLink("https://melon.example", "acc", day()[0])
+	if got, want := pushLink(lesson, NotifyNext), "https://melon.example/?account=acc&day=2026-12-08&lesson=i1&push=next"; got != want {
+		t.Errorf("%s, want %s", got, want)
+	}
+	if got := pushLink("", NotifyNext); got != "" {
+		t.Errorf("no link stays no link: %s", got)
+	}
+	// The browser may report every kind as opened.
+	for _, k := range append(slices.Clone(NotifyKinds), NotifyService) {
+		if !analytics.ValidEvent(analytics.PushOpen, k) {
+			t.Errorf("opening %s is not counted", k)
+		}
 	}
 }
 
