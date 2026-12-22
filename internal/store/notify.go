@@ -37,6 +37,21 @@ CREATE TABLE IF NOT EXISTS notify_sent (
 );
 `
 
+// notifyBackfill keeps notifications coming for profiles that had them before
+// they were set per account. Demo accounts linked next to a real one are left
+// off: their lessons are made up.
+const notifyBackfill = `
+UPDATE accounts SET notify = 1
+WHERE user_id IN (SELECT user_id FROM notify_settings)
+  AND (school != '` + demoSchool + `'
+    OR NOT EXISTS (SELECT 1 FROM accounts o WHERE o.user_id = accounts.user_id AND o.school != '` + demoSchool + `'))
+`
+
+// SetAccountNotify turns one account's notifications on or off.
+func (s *Store) SetAccountNotify(ctx context.Context, userID, id string, on bool) error {
+	return affected(s.db.ExecContext(ctx, `UPDATE accounts SET notify = ? WHERE user_id = ? AND id = ?`, on, userID, id))
+}
+
 func (s *Store) NotifySettings(ctx context.Context, userID string) (NotifySettings, error) {
 	n := NotifySettings{UserID: userID}
 	var kinds string
@@ -89,6 +104,9 @@ func (s *Store) DeleteNotify(ctx context.Context, userID string) error {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM notify_sent WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET notify = 0 WHERE user_id = ?`, userID); err != nil {
 		return err
 	}
 	return tx.Commit()

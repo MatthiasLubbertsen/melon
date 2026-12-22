@@ -119,7 +119,7 @@ export type Grant = { id: string; app: string; accountIds: string[]; createdAt: 
 export type Calendar = { enabled: boolean; url?: string }
 export type NotifyKind = 'cancelled' | 'changed' | 'next' | 'break' | 'announcements' | 'feedback'
 /** Push notifications through ntfy. The topic is a secret: whoever knows it reads along. */
-export type Notifications = { available: boolean; enabled: boolean; server: string; topic?: string; kinds: NotifyKind[]; allKinds: NotifyKind[] }
+export type Notifications = { available: boolean; enabled: boolean; accounts: string[]; server: string; topic?: string; kinds: NotifyKind[]; allKinds: NotifyKind[] }
 /** How this profile signs in on other devices: a Zermelo user number, plus a PIN the server keeps. */
 export type Login = { userId: string; school: string }
 export type Session = {
@@ -409,9 +409,10 @@ export const api = {
   disableCalendar: (account: string) => data(request<Calendar>('DELETE', `/api/app/accounts/${account}/calendar`)),
 
   notifications: () => data(request<Notifications>('GET', '/api/app/notifications')),
-  /** Turns notifications on, or changes the kinds. null kinds: the defaults. */
-  setNotifications: (kinds: NotifyKind[] | null, lang: string) => data(request<Notifications>('PUT', '/api/app/notifications', { kinds, lang })),
-  disableNotifications: () => data(request<Notifications>('DELETE', '/api/app/notifications')),
+  enableNotifications: (account: string, lang: string) => data(request<Notifications>('POST', `/api/app/accounts/${account}/notifications`, { lang })),
+  disableNotifications: (account: string) => data(request<Notifications>('DELETE', `/api/app/accounts/${account}/notifications`)),
+  /** Changes the kinds, for every account that has notifications on. */
+  setNotifyKinds: (kinds: NotifyKind[], lang: string) => data(request<Notifications>('PUT', '/api/app/notifications', { kinds, lang })),
   newNotifyTopic: () => data(request<Notifications>('POST', '/api/app/notifications/topic', {})),
   testNotification: () => data(request<void>('POST', '/api/app/notifications/test', {})),
 

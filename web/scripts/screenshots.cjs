@@ -435,6 +435,18 @@ async function main() {
     await page.getByText('Jongste').first().waitFor()
     await page.locator('[data-sonner-toast]').waitFor({ state: 'detached' })
     await shot(`19-parent-settings-${theme}`)
+
+    // Notifications are per account, like the calendar feed: on for the open
+    // child, still off for the other one.
+    await page.getByRole('tab', { name: 'Koppelingen' }).click()
+    const notify = page.getByRole('switch', { name: 'Meldingen sturen' })
+    await notify.click()
+    await page.getByRole('link', { name: 'Openen in ntfy' }).waitFor()
+    await page.getByText('Meldingen op je telefoon').evaluate((el) => el.scrollIntoView({ block: 'start' }))
+    await shot(`30-parent-notifications-on-${theme}`)
+    await page.getByRole('radio', { checked: false }).first().click()
+    if ((await notify.getAttribute('aria-checked')) !== 'false') throw new Error('notifications went on for the other child too')
+    await shot(`30-parent-notifications-other-child-${theme}`)
     await context.close()
   }
 

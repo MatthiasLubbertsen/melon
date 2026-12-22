@@ -322,15 +322,15 @@ func TestNotifierRoundTrip(t *testing.T) {
 	if err != nil || !v.Available || v.Enabled {
 		t.Fatalf("off at first: %+v %v", v, err)
 	}
-	v, err = n.Enable(ctx, user, nil, "nl")
-	if err != nil || !v.Enabled || !strings.HasPrefix(v.Topic, "melon-") || len(v.Topic) != 30 || strings.Join(v.Kinds, ",") != "cancelled,changed,announcements,feedback" {
+	v, err = n.Enable(ctx, user, acc.ID, "nl")
+	if err != nil || !v.Enabled || len(v.Accounts) != 1 || !strings.HasPrefix(v.Topic, "melon-") || len(v.Topic) != 30 || strings.Join(v.Kinds, ",") != "cancelled,changed,announcements,feedback" {
 		t.Fatalf("enable: %+v %v", v, err)
 	}
 	topic := v.Topic
-	if v, _ = n.Enable(ctx, user, []string{NotifyNext, "nonsense"}, "en"); v.Topic != topic || strings.Join(v.Kinds, ",") != "next" {
+	if v, _ = n.SetKinds(ctx, user, []string{NotifyNext, "nonsense"}, "en"); v.Topic != topic || strings.Join(v.Kinds, ",") != "next" {
 		t.Fatalf("changing kinds keeps the topic: %+v", v)
 	}
-	if _, err := n.Enable(ctx, user, nil, "nl"); err != nil {
+	if _, err := n.SetKinds(ctx, user, DefaultNotifyKinds, "nl"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -380,7 +380,7 @@ func TestNotifierRoundTrip(t *testing.T) {
 		t.Fatalf("old topic told: %+v", m)
 	}
 
-	if v, err = n.Disable(ctx, user); err != nil || v.Enabled {
+	if v, err = n.Disable(ctx, user, acc.ID); err != nil || v.Enabled {
 		t.Fatalf("disable: %+v %v", v, err)
 	}
 	if sent, _ := db.NotifySent(ctx, user); len(sent) != 0 {
@@ -394,5 +394,84 @@ func TestNotifierRoundTrip(t *testing.T) {
 	var none *Notifier
 	if v, _ := none.Settings(ctx, user); v.Available {
 		t.Fatal("no server, not available")
+	}
+}
+
+// Only the accounts that are turned on are looked at; they share one topic.
+func TestNotifyPerAccount(t *testing.T) {
+	db, err := store.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	box, _ := secret.NewBox([]byte("test-secret-test-secret"))
+	svc := &Service{Store: db, Up: zermelo.Demo{Loc: ams}, Cache: zermelo.NewCache(), Box: box, Loc: ams, Demo: true, Usage: NewUsage()}
+	pub := &fakePub{}
+	n := &Notifier{S: svc, Pub: pub, Server: "https://ntfy.example", Now: func() time.Time { return at("09:00") }}
+	ctx := context.Background()
+	user, other := secret.ID("usr"), secret.ID("usr")
+	link := func(user, code string) string {
+		id, err := db.UpsertAccount(ctx, store.Account{ID: secret.ID("acc"), UserID: user, School: "demo", ZermeloUser: code, DisplayName: code, Role: "student"},
+			func(id string) []byte { return box.Seal(zermelo.DemoStudentToken, id) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	for _, u := range []string{user, other} {
+		if err := db.CreateUser(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, b, foreign := link(user, "1"), link(user, "2"), link(other, "3")
+
+	if _, err := n.Enable(ctx, user, foreign, "nl"); err != ErrNotFound {
+		t.Fatalf("someone else's account: %v", err)
+	}
+	if _, err := n.SetKinds(ctx, user, []string{NotifyNext}, "nl"); err == nil {
+		t.Fatal("no kinds before an account is on")
+	}
+	v, err := n.Enable(ctx, user, a, "nl")
+	if err != nil || strings.Join(v.Accounts, ",") != a {
+		t.Fatalf("only the first: %+v %v", v, err)
+	}
+	topic := v.Topic
+	if _, err := n.SetKinds(ctx, user, []string{NotifyAnnouncements}, "nl"); err != nil {
+		t.Fatal(err)
+	}
+	n.Tick(ctx)
+	sent, _ := db.NotifySent(ctx, user)
+	if sent["base:"+a] == "" || sent["base:"+b] != "" {
+		t.Fatalf("looked at the wrong accounts: %v", sent)
+	}
+
+	if v, err = n.Enable(ctx, user, b, "nl"); err != nil || len(v.Accounts) != 2 || v.Topic != topic || strings.Join(v.Kinds, ",") != "announcements" {
+		t.Fatalf("the second shares topic and kinds: %+v %v", v, err)
+	}
+	// Linking an account again keeps its switch.
+	if link(user, "2") != b {
+		t.Fatal("same account expected")
+	}
+	n.Tick(ctx)
+	if v, err = n.Disable(ctx, user, a); err != nil || strings.Join(v.Accounts, ",") != b || v.Topic != topic {
+		t.Fatalf("only the second left: %+v %v", v, err)
+	}
+	if sent, _ = db.NotifySent(ctx, user); sent["base:"+a] != "" || sent["base:"+b] == "" {
+		t.Fatalf("the first starts afresh next time: %v", sent)
+	}
+
+	// Unlinking the last account that was on leaves nothing to send for.
+	if _, err := n.SetKinds(ctx, user, []string{NotifyFeedback}, "nl"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.DeleteAccount(ctx, user, b); err != nil {
+		t.Fatal(err)
+	}
+	n.FeedbackReply(ctx, user, "x")
+	if m := pub.take(); len(m) != 0 {
+		t.Fatalf("off sends nothing: %+v", m)
+	}
+	if v, err = n.Settings(ctx, user); err != nil || v.Enabled || len(v.Accounts) != 0 {
+		t.Fatalf("all off: %+v %v", v, err)
 	}
 }

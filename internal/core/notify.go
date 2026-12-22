@@ -17,8 +17,9 @@ import (
 )
 
 // Push notifications through ntfy. A profile has one topic, a long random
-// secret: whoever knows it can read what is sent there. Melon only ever
-// publishes; people subscribe in the ntfy app.
+// secret: whoever knows it can read what is sent there. Each linked account is
+// turned on or off by itself. Melon only ever publishes; people subscribe in
+// the ntfy app.
 
 // The kinds of notification a profile can turn on.
 const (
@@ -85,12 +86,15 @@ func (n *Notifier) now() time.Time {
 // NotifyView is what the settings page shows.
 type NotifyView struct {
 	// Available is false when the server has no ntfy configured.
-	Available bool     `json:"available"`
-	Enabled   bool     `json:"enabled"`
-	Server    string   `json:"server"`
-	Topic     string   `json:"topic,omitempty"`
-	Kinds     []string `json:"kinds"`
-	AllKinds  []string `json:"allKinds"`
+	Available bool `json:"available"`
+	// Enabled is whether any account has notifications on.
+	Enabled bool `json:"enabled"`
+	// Accounts are the ids of the accounts that have them on.
+	Accounts []string `json:"accounts"`
+	Server   string   `json:"server"`
+	Topic    string   `json:"topic,omitempty"`
+	Kinds    []string `json:"kinds"`
+	AllKinds []string `json:"allKinds"`
 }
 
 var ErrNotifyOff = Errf(http.StatusNotFound, "notifications_unavailable", "This server does not send notifications.")
@@ -130,9 +134,9 @@ func notifyLang(lang string) string {
 // Settings returns the profile's notification settings.
 func (n *Notifier) Settings(ctx context.Context, userID string) (NotifyView, error) {
 	if n == nil {
-		return NotifyView{Kinds: []string{}, AllKinds: NotifyKinds}, nil
+		return NotifyView{Accounts: []string{}, Kinds: []string{}, AllKinds: NotifyKinds}, nil
 	}
-	v := NotifyView{Available: true, Server: n.Server, Kinds: []string{}, AllKinds: NotifyKinds}
+	v := NotifyView{Available: true, Accounts: []string{}, Server: n.Server, Kinds: []string{}, AllKinds: NotifyKinds}
 	set, err := n.S.Store.NotifySettings(ctx, userID)
 	if errors.Is(err, store.ErrNotFound) {
 		return v, nil
@@ -143,29 +147,70 @@ func (n *Notifier) Settings(ctx context.Context, userID string) (NotifyView, err
 	if err != nil {
 		return v, err
 	}
-	v.Enabled, v.Topic, v.Kinds = true, topic, cleanKinds(set.Kinds)
+	on, err := n.accountsOn(ctx, userID)
+	if err != nil {
+		return v, err
+	}
+	for _, a := range on {
+		v.Accounts = append(v.Accounts, a.ID)
+	}
+	v.Enabled, v.Topic, v.Kinds = len(on) > 0, topic, cleanKinds(set.Kinds)
 	return v, nil
 }
 
-// Enable turns notifications on, or changes which kinds are sent. The first
-// time it makes the profile's topic. kinds nil means the defaults.
-func (n *Notifier) Enable(ctx context.Context, userID string, kinds []string, lang string) (NotifyView, error) {
+// Enable turns on one account's notifications. The first account makes the
+// profile's topic, with the default kinds; the others share it.
+func (n *Notifier) Enable(ctx context.Context, userID, accountID, lang string) (NotifyView, error) {
 	if n == nil {
 		return NotifyView{}, ErrNotifyOff
 	}
-	if kinds == nil {
-		kinds = DefaultNotifyKinds
+	if err := n.owns(ctx, userID, accountID); err != nil {
+		return NotifyView{}, err
 	}
 	var enc []byte
-	if _, err := n.S.Store.NotifySettings(ctx, userID); errors.Is(err, store.ErrNotFound) {
+	kinds := DefaultNotifyKinds
+	if set, err := n.S.Store.NotifySettings(ctx, userID); errors.Is(err, store.ErrNotFound) {
 		enc = n.S.Box.Seal(newTopic(), notifyContext(userID))
 	} else if err != nil {
 		return NotifyView{}, err
+	} else {
+		kinds = set.Kinds
 	}
-	if err := n.S.Store.SetNotifySettings(ctx, userID, enc, cleanKinds(kinds), notifyLang(lang)); err != nil {
+	if err := n.S.Store.SetNotifySettings(ctx, userID, enc, kinds, notifyLang(lang)); err != nil {
+		return NotifyView{}, err
+	}
+	if err := n.S.Store.SetAccountNotify(ctx, userID, accountID, true); err != nil {
 		return NotifyView{}, err
 	}
 	return n.Settings(ctx, userID)
+}
+
+// SetKinds changes which kinds are sent, for all the profile's accounts that
+// have notifications on.
+func (n *Notifier) SetKinds(ctx context.Context, userID string, kinds []string, lang string) (NotifyView, error) {
+	v, err := n.Settings(ctx, userID)
+	if err != nil {
+		return v, err
+	}
+	if !v.Available {
+		return v, ErrNotifyOff
+	}
+	if !v.Enabled {
+		return v, Errf(http.StatusConflict, "notifications_off", "Turn notifications on first.")
+	}
+	if err := n.S.Store.SetNotifySettings(ctx, userID, nil, cleanKinds(kinds), notifyLang(lang)); err != nil {
+		return v, err
+	}
+	return n.Settings(ctx, userID)
+}
+
+// owns checks that the account is the profile's.
+func (n *Notifier) owns(ctx context.Context, userID, accountID string) error {
+	_, err := n.S.Store.Account(ctx, userID, accountID)
+	if errors.Is(err, store.ErrNotFound) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // NewTopic replaces the profile's topic, for when it got out. The old topic
@@ -198,15 +243,42 @@ func (n *Notifier) NewTopic(ctx context.Context, userID string) (NotifyView, err
 	return n.Settings(ctx, userID)
 }
 
-// Disable turns notifications off. The topic is forgotten.
-func (n *Notifier) Disable(ctx context.Context, userID string) (NotifyView, error) {
+// Disable turns off one account's notifications. With the last one the topic
+// is forgotten.
+func (n *Notifier) Disable(ctx context.Context, userID, accountID string) (NotifyView, error) {
 	if n == nil {
 		return NotifyView{}, ErrNotifyOff
 	}
-	if err := n.S.Store.DeleteNotify(ctx, userID); err != nil {
+	if err := n.owns(ctx, userID, accountID); err != nil {
 		return NotifyView{}, err
 	}
+	if err := n.S.Store.SetAccountNotify(ctx, userID, accountID, false); err != nil {
+		return NotifyView{}, err
+	}
+	// Turned on again later, the account starts afresh: what changed in the
+	// meantime is not news.
+	if err := n.S.Store.ForgetNotifySent(ctx, userID, []string{"base:" + accountID}); err != nil {
+		return NotifyView{}, err
+	}
+	on, err := n.accountsOn(ctx, userID)
+	if err != nil {
+		return NotifyView{}, err
+	}
+	if len(on) == 0 {
+		if err := n.S.Store.DeleteNotify(ctx, userID); err != nil {
+			return NotifyView{}, err
+		}
+	}
 	return n.Settings(ctx, userID)
+}
+
+// accountsOn lists the profile's accounts that have notifications on.
+func (n *Notifier) accountsOn(ctx context.Context, userID string) ([]store.Account, error) {
+	rows, err := n.S.Store.Accounts(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(rows, func(a store.Account) bool { return !a.Notify }), nil
 }
 
 // Test sends a notification right now, to check the subscription works.
@@ -246,6 +318,10 @@ func (n *Notifier) FeedbackReply(ctx context.Context, userID, text string) {
 	}
 	set, err := n.S.Store.NotifySettings(ctx, userID)
 	if err != nil || !slices.Contains(set.Kinds, NotifyFeedback) {
+		return
+	}
+	// The accounts that had notifications on may have been unlinked since.
+	if on, err := n.accountsOn(ctx, userID); err != nil || len(on) == 0 {
 		return
 	}
 	topic, err := n.S.Box.Open(set.TopicEnc, notifyContext(userID))
@@ -338,7 +414,7 @@ func (n *Notifier) tickUser(ctx context.Context, set store.NotifySettings) {
 	if !kinds[NotifyCancelled] && !kinds[NotifyChanged] && !kinds[NotifyNext] && !kinds[NotifyBreak] && !kinds[NotifyAnnouncements] {
 		return
 	}
-	rows, err := n.S.Store.Accounts(ctx, set.UserID)
+	rows, err := n.accountsOn(ctx, set.UserID)
 	if err != nil {
 		return
 	}
@@ -444,7 +520,7 @@ type plan struct {
 	silent   map[string]string
 	baseline bool // first look at this account: remember everything, send nothing
 	quiet    bool // night: changes and announcements wait
-	// prefix names the account in titles when the profile has several.
+	// prefix names the account in titles when several have notifications on.
 	prefix    string
 	accountID string
 	base      string
