@@ -852,7 +852,9 @@ async function main() {
       const visitor = await browser.newContext({ viewport: phone, userAgent: safariPhone, hasTouch: true, locale: 'nl-NL' })
       const v = await visitor.newPage()
       const counted = v.waitForResponse((r) => r.url().endsWith('/api/app/track') && r.request().postData().includes('push_open'))
+      const visited = v.waitForResponse((r) => r.url().endsWith('/api/app/track') && r.request().postData().includes('"ref":"ntfy"'))
       await v.goto(`${BASE}/?push=next`)
+      await visited
       if ((await counted).status() !== 204) throw new Error('an opened notification was not counted')
       if (new URL(v.url()).search) throw new Error(`the address keeps ${v.url()}`)
       await visitor.close()
