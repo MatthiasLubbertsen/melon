@@ -398,7 +398,7 @@ export function StatsTab() {
           <BarList compact rows={d.pages.map((p) => ({ key: p.key, label: t(`page_${p.key}` as Key), n: p.n }))} />
         </Section>
         <Section title={t('statsFromTitle')} text={t('statsFromText')}>
-          <BarList compact rows={rows(d.referrers)} />
+          <BarList compact rows={rows(d.referrers, (k) => (k === 'ntfy' ? t('statsFromPush') : k))} />
         </Section>
       </div>
       <Visitors data={d} />

@@ -890,6 +890,10 @@ async function main() {
     await card('Wanneer wordt Melon geopend?')
     await page.getByRole('button', { name: 'Bezoeken', exact: true }).click()
     await shot('24-admin-opened-light')
+    // Where visits came from: the tapped notification is one of them.
+    await page.getByText('Melding (ntfy)', { exact: true }).waitFor()
+    await card('Herkomst')
+    await shot('35-admin-stats-from-light')
     await card('Wat mensen doen')
     await shot('32-admin-stats-events-light')
     await card('Meldingen (ntfy)')
